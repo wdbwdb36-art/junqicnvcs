@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>军棋 · 网页版（后端转发）</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo">军</span>
+    <div>
+      <h1>军棋 · 网页版</h1>
+      <p class="sub">浏览器 ⇄ 本服务 ⇄ <code>JUNQI_SERVER_HOST:8500</code></p>
+    </div>
+  </div>
+  <div class="status" id="status">
+    <span class="pill" id="pill-phase">未连接</span>
+    <span class="pill" id="pill-team">--</span>
+    <span class="pill" id="pill-turn">--</span>
+    <span class="pill" id="pill-timer">--</span>
+    <span class="me" id="me">--</span>
+    <button class="ghost" id="btn-logout">断开</button>
+  </div>
+</header>
+
+<main>
+  <section class="left">
+    <div class="boardwrap">
+      <div class="side-label top" id="label-top">对方半场</div>
+      <div id="board" class="board"></div>
+      <div class="side-label bottom" id="label-bottom">我方半场</div>
+      <div class="boardhint" id="hint">先登录 → 进区 → 开始匹配</div>
+    </div>
+  </section>
+
+  <aside class="right">
+    <div class="card" id="card-login">
+      <h2>连接</h2>
+      <div class="row">
+        <label class="switch"><input type="checkbox" id="guest" checked> 游客登录</label>
+        <label class="switch"><input type="checkbox" id="autodeploy" checked> 自动布阵</label>
+      </div>
+      <div id="acctbox" class="row hidden">
+        <input id="account" placeholder="账号" value="YOUR_ACCOUNT">
+        <input id="password" type="password" placeholder="密码" value="123456">
+      </div>
+      <div class="row">
+        <input id="nick" placeholder="昵称（游客默认随机）">
+        <button id="btn-login" class="primary">登录</button>
+      </div>
+      <p class="tip">同一 IP 连开两个会话可自己对自己；账号被别处登录会被踢（0x0103）。</p>
+    </div>
+
+    <div class="card">
+      <h2>对局控制</h2>
+      <div class="row wrap">
+        <button id="btn-enter">进区</button>
+        <button id="btn-start">开始匹配</button>
+        <button id="btn-refresh">刷新</button>
+        <button id="btn-leave">离开房间</button>
+        <button id="btn-resign" class="danger">认输</button>
+        <button id="btn-again">再来一局</button>
+      </div>
+      <div class="row wrap">
+        <button id="btn-lay-default">默认布局</button>
+        <button id="btn-lay-random">随机布局</button>
+        <button id="btn-lay-send" class="primary">发送布阵</button>
+        <span class="muted" id="lay-state"></span>
+      </div>
+      <div id="deploy" class="deploy hidden"></div>
+    </div>
+
+    <div class="card grow">
+      <div class="tabs">
+        <button class="tab active" data-tab="log">日志</button>
+        <button class="tab" data-tab="players">玩家</button>
+        <button class="tab" data-tab="traffic">流量</button>
+        <button class="tab" data-tab="result">结算</button>
+      </div>
+      <div id="pane-log" class="pane active"><div id="log" class="log"></div></div>
+      <div id="pane-players" class="pane"><div id="players" class="log"></div></div>
+      <div id="pane-traffic" class="pane"><div id="traffic" class="log mono"></div></div>
+      <div id="pane-result" class="pane"><div id="result" class="log"></div></div>
+    </div>
+  </aside>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

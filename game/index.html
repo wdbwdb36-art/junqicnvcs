@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>军棋 · 网页版 [18:24:15]</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,"PingFang SC";background:#1b1f24;color:#e6e6e6;margin:0;padding:16px}
+h1{font-size:18px;margin:0 0 12px;color:#7ab7ff}
+.card{background:#232a31;border:1px solid #39424d;border-radius:10px;padding:12px;margin-bottom:12px}
+input,button{font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid #39424d;background:#2a323a;color:#eee}
+button{cursor:pointer;background:#2d6cdf;border-color:#2d6cdf}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.g{background:#3a444f;border-color:#3a444f}
+button.r{background:#da3633;border-color:#da3633}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{color:#8b9bb0;font-size:12px}
+#log{background:#05070a;border:1px solid #21262d;border-radius:8px;padding:10px;height:150px;overflow:auto;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.5;white-space:pre-wrap}
+.grid{display:grid;grid-template-columns:repeat(5,60px);grid-template-rows:repeat(6,60px);gap:0;
+      background:#161b22;border:2px solid #30363d;border-radius:6px;padding:4px;margin:10px 0;width:max-content}
+.cell{border-radius:0;border:1px solid #262d36}
+.cell{height:60px;background:#2a323a;display:flex;align-items:center;justify-content:center;
+      font-size:13px;font-weight:600;cursor:pointer;user-select:none;position:relative;transition:background .1s}
+.cell:hover{background:#333d47}
+.cell.empty{background:#212831;color:#4a5561}
+.cell.rowying{background:#1a2620;border:2px solid #3fb950;border-radius:50%;box-shadow:0 0 8px rgba(63,185,80,.4)}
+.cell.base{background:#241a1a;border-color:#8b3a3a}
+.cell.sel{outline:2px solid #58a6ff;outline-offset:2px;background:#2f4a6b}
+.cell.tgt{outline:2px dashed #d29922}
+.cell.unk{background:#151a20;color:#4a5561;font-size:16px}
+.cell.dead{background:#0d1117;color:#2d333b}
+.cell.flag{color:#4ade80;font-weight:700}
+.cell.mine{color:#f472b6;font-weight:700}
+.cell.bomb{color:#f87171}
+.cell.boss{color:#fbbf24;font-weight:700}
+.tag{display:inline-block;background:#2a323a;border:1px solid #39424d;border-radius:6px;padding:2px 8px;font-size:12px;margin-right:6px}
+.st{color:#3fb950}.er{color:#f85149}.wa{color:#d29922}
+
+/* ===== V2 棋盘样式：黑棋盘 + 绿棋子 + 浅绿长方形背面 ===== */
+.grid{display:grid;grid-template-columns:repeat(5,62px);grid-template-rows:repeat(6,62px);
+      background:#000;border:3px solid #2a2a2a;border-radius:8px;padding:3px;margin:10px 0;width:max-content;gap:2px}
+.cell{background:#0a0a0a;border:1px solid #1a1a1a;display:flex;align-items:center;justify-content:center;
+      cursor:pointer;position:relative;border-radius:3px}
+.cell:hover{background:#141414}
+.cell.rowying{background:#0d1f0d;border:2px solid #4ade80;border-radius:50%;box-shadow:0 0 10px rgba(74,222,128,.5)}
+.cell.sel{outline:2px solid #58a6ff;outline-offset:-2px;background:#0f2030}
+.piece{width:46px;height:46px;border-radius:8px;background:#12301a;border:1.5px solid #4ade80;
+       color:#f2f5f8;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;
+       box-shadow:0 1px 3px rgba(0,0,0,.6)}
+.piece.flag{background:#3a0d0d;border-color:#ef4444;color:#ff4d4d;font-weight:900;text-shadow:0 0 6px rgba(239,68,68,.7)}
+.piece.mine{background:#2a1a22;border-color:#f472b6;color:#f472b6}
+.piece.bomb{background:#2a1414;border-color:#f87171;color:#f87171}
+.piece.boss{background:#2a2614;border-color:#fbbf24;color:#fbbf24}
+.back{width:46px;height:46px;border-radius:8px;background:#12301a;border:1.5px solid #4ade80;
+      color:#4ade80;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;
+      box-shadow:0 1px 3px rgba(0,0,0,.6);opacity:.85}
+
+/* ===== 合并棋盘 ===== */
+.boardWrap{background:#000;border:3px solid #2a2a2a;border-radius:10px;padding:10px;width:max-content;box-shadow:0 4px 20px rgba(0,0,0,.7)}
+.sideLabel{font-size:11px;color:#6b7a8a;margin:2px 0 4px;text-align:center;letter-spacing:1px}
+.frontLine{height:10px;margin:6px 0;position:relative;
+  background:linear-gradient(90deg,transparent 0%,#4ade80 20%,#4ade80 80%,transparent 100%);
+  opacity:.55;border-radius:2px}
+.frontLine span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  background:#000;padding:0 10px;font-size:10px;color:#4ade80;letter-spacing:3px}
+
+/* ===== 阵营外框 ===== */
+.grid.bordered{border-width:4px;border-style:solid;border-radius:10px;
+  padding:4px;transition:border-color .3s,box-shadow .3s}
+.grid.side-red{border-color:#ef4444;box-shadow:0 0 14px rgba(239,68,68,.45)}
+.grid.side-blue{border-color:#3b82f6;box-shadow:0 0 14px rgba(59,130,246,.45)}
+/* 日志两栏 */
+.logSplit{display:grid;grid-template-columns:1fr 300px;gap:10px}
+.logCol{min-width:0}
+.logTitle{font-size:11px;color:#8b98a8;margin-bottom:4px}
+#log,#logR{background:#05070a;border:1px solid #21262d;border-radius:8px;padding:10px;height:170px;
+  overflow:auto;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.55;white-space:pre-wrap}
+/* 非炸弹标记：半透明浅蓝底 */
+.cell.nonbomb{box-shadow:inset 0 0 0 2px rgba(244,114,182,.85), 0 0 8px rgba(244,114,182,.35)}
+.cell.nonmine{box-shadow:inset 0 0 0 2px rgba(139,152,168,.9), 0 0 8px rgba(139,152,168,.3)}
+.cell.nonbomb.nonmine{box-shadow:inset 0 0 0 2px rgba(244,114,182,.85), inset 0 0 0 4px rgba(139,152,168,.7)}
+/* 作弊：右上角超小粉字 */
+.cell{position:relative}
+.cheatTag{position:absolute;top:0;right:1px;font-size:8px;line-height:1;
+  color:#ff7ac6;font-weight:700;opacity:.95;pointer-events:none;text-shadow:0 0 3px rgba(255,122,198,.6)}
+</style>
+<h1>军棋 · 网页版（代理 junqi 服务器） <span style="font-size:12px;color:#6b7a8a">build 18:24:15</span></h1>
+
+<div class=card id=loginBox>
+  <div class=row>
+    <button onclick="login()">登录</button>
+    <span class=muted id=loginHint>点击登录，自动分配游客昵称</span>
+  </div>
+</div>
+
+<div class=card id=ctrl style="display:none">
+  <div class=row style="margin-bottom:8px">
+    <span>昵称：<b id=me>-</b></span>
+    <span class=tag id=teamTag>阵营：-</span>
+    <span class=tag id=stateTag>状态：-</span>
+  </div>
+  <div class=row>
+    <button id=bEnter onclick="act('enter')">进区</button>
+    <button id=bStart onclick="act('start')">准备</button>
+    <button id=bSwitch class=g onclick="act('switch')">换桌</button>
+    <button id=bLayout class=g onclick="doLayout()">布阵</button>
+    <button id=bSurrender class=r onclick="act('surrender')">认输</button>
+    <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#8b98a8;cursor:pointer;padding:6px 10px;border:1px solid #2a313c;border-radius:6px;background:#1b2027">
+      <input type="checkbox" id="cbNonBomb" onchange="showNonBomb=this.checked;renderOpp();render()"> 非炸弹
+    </label>
+    <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#8b98a8;cursor:pointer;padding:6px 10px;border:1px solid #2a313c;border-radius:6px;background:#1b2027">
+      <input type="checkbox" id="cbNonMine" onchange="showNonMine=this.checked;renderOpp();render()"> 非地雷
+    </label>
+  </div>
+  <div class=row style="margin-top:8px">
+    <span class=muted>倒计时：</span><b id=cd style="color:#fbbf24">-</b>　<span class=muted>房间玩家：</span><span id=players class=muted>-</span>
+  </div>
+</div>
+
+<div class=card id=boardBox style="display:none">
+  <div class="row" style="justify-content:space-between;margin-bottom:8px">
+    <div>对局棋盘　<b id=oppName2 style="color:#4ade80"></b></div>
+    <div class=muted id=moveInfo>-</div>
+  </div>
+  <div class="boardWrap">
+    <div class="sideLabel">对手（上方 · 背面）</div>
+    <div class="grid bordered" id=oppGrid></div>
+    <div class=frontLine><span>前　线</span></div>
+    <div class="grid bordered" id=grid></div>
+    <div class="sideLabel">我方（下方 · 点击走子）</div>
+    <div style="margin-top:8px;text-align:center">
+      <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#ff7ac6;cursor:pointer;padding:6px 10px;border:1px solid #4a2038;border-radius:6px;background:#2a1620">
+        <input type="checkbox" id="cbCheat" onchange="toggleCheat(this.checked)"> 作弊
+      </label>
+      <span id="cheatInfo" style="font-size:11px;color:#8b98a8;margin-left:8px"></span>
+    </div>
+  </div>
+</div>
+
+<div class=card id=settleBox style="display:none">
+  <div style="margin-bottom:6px">对局结算</div>
+  <pre id=settleTxt style="margin:0;font-size:12px;color:#8b9bb0;white-space:pre-wrap"></pre>
+</div>
+
+<div class=card>
+  <div class=muted style="margin-bottom:6px">事件日志</div>
+  <div class="logSplit">
+    <div class="logCol"><div class="logTitle">事件</div><div id=log></div></div>
+    <div class="logCol"><div class="logTitle muted">心跳 / 杂项</div><div id=logR></div></div>
+  </div>
+</div>
+
+<script>
+const SHORT={1:'司',2:'军',3:'师',4:'旅',5:'团',6:'营',7:'连',8:'排',9:'工',10:'炸',11:'地',12:'旗'};
+const NAMES={0:'空',1:'司令',2:'军长',3:'师长',4:'旅长',5:'团长',6:'营长',7:'连长',8:'排长',9:'工兵',10:'炸弹',11:'地雷',12:'军旗'};
+const ROWYING_MINE = new Set([6,8,12,16,18]);    // 我方行营（第2/3/4行）
+const ROWYING_OPP  = new Set([11,13,17,21,23]);  // 对手行营（第3/4/5行）
+const ROWYING = ROWYING_MINE;   // 兼容旧引用
+let cheatOn=false;            // 作弊开关
+let cheatLay=[];              // 对手布局(按 oppBoard 索引 0-29)
+let nonBomb = new Set();      // 非炸弹标签（绝对坐标，随棋子移动）
+let nonMine = new Set();      // 非地雷标签（绝对坐标，随棋子移动）
+let revealed = {};            // 绝对坐标 -> 推断出的文本（如 "排长+"）
+let showNonMine = false;      // 显示非地雷
+let showNonBomb = false;      // 是否显示非炸弹底色
+let lastRecvLen=0, lastRecvTail='', SID='', timer=null, sel=-1, selAbs=-1, myOut={}, board=[], oppBoard=[], team=0xFF, state='', awaitingAck=false, myTurn=false;
+
+function lg(msg, cls){
+  const el=document.getElementById('log');
+  if(!el) return;
+  const t=new Date().toLocaleTimeString();
+  el.innerHTML += `<div class="${cls||''}">[${t}] ${msg}</div>`;
+  el.scrollTop=el.scrollHeight;
+}
+
+// 噪声事件（心跳/玩家列表/房间状态）走右栏
+const NOISE_OFFS = ['0x0106','0x0107','0x0104','0x0101','0x0119'];
+function lgNoise(msg){
+  const el=document.getElementById('logR');
+  if(!el) return;
+  const t=new Date().toLocaleTimeString();
+  el.innerHTML += `<div class="muted">[${t}] ${msg}</div>`;
+  el.scrollTop=el.scrollHeight;
+}
+
+async function post(path, body){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  return await r.json();
+}
+
+async function login(){
+  const nick='玩家 '+(10000+Math.floor(Math.random()*80000));
+  const d=await post('/api/login',{nick});
+  if(!d.ok){ lg('登录失败: '+d.msg,'er'); return; }
+  SID=d.sid;
+  document.getElementById('loginBox').style.display='none';
+  document.getElementById('ctrl').style.display='block';
+  document.getElementById('boardBox').style.display='block';
+  document.getElementById('me').textContent=d.nick;
+  lg('登录成功: '+d.nick,'st');
+  if(timer) clearInterval(timer);
+  timer=setInterval(poll, 700);
+}
+
+async function act(name){
+  if(!SID){ lg('请先登录','er'); return; }
+  const d=await post('/api/'+name,{sid:SID});
+  if(!d.ok) lg(name+' 失败: '+d.msg,'er');
+  else lg(name+' 成功 → '+(d.state||''),'st');
+  poll();
+}
+
+async function doLayout(){
+  if(!SID) return;
+  const d=await post('/api/layout',{sid:SID});
+  if(!d.ok){ lg('布阵失败: '+d.msg,'er'); return; }
+  lg(`布阵完成 team=${d.team===1?'红':'蓝'} 首5=${d.layout.slice(0,5)}`,'st');
+  board=d.layout.slice(); render();
+  poll();
+}
+
+async function toggleCheat(on){
+  cheatOn = on; cheatLay = [];
+  const info = document.getElementById('cheatInfo');
+  if(!on){ if(info) info.textContent=''; renderOpp(); return; }
+  try{
+    const r = await fetch('/api/cheat?sid='+SID);
+    const d = await r.json();
+    if(!d.ok){ if(info) info.textContent = d.msg || '查询失败'; renderOpp(); return; }
+    // 布局数组按 oppBoard 索引排：oppBoard[29-i] = layout[i]
+    const arr = new Array(30).fill(0);
+    for(let i=0;i<30;i++) arr[29-i] = d.layout[i];
+    cheatLay = arr;
+    if(info) info.textContent = `已载入 ${d.opp} 的棋谱 (${d.ts})`;
+    renderOpp();
+  }catch(e){ if(info) info.textContent = '查询异常'; }
+}
+
+// 绝对坐标 -> oppBoard 索引
+function oppIdx(abs){ return (team===1) ? (59 - abs) : abs; }
+
+function initNonBomb(){
+  nonBomb.clear(); nonMine.clear(); revealed={};
+  if(team===1){
+    for(let n=30;n<35;n++) nonBomb.add(n);   // 对手蓝第一排
+    for(let n=30;n<50;n++) nonMine.add(n);   // 对手蓝前 4 排不可能有地雷
+  } else if(team===0){
+    for(let n=0;n<5;n++) nonBomb.add(n);     // 对手红第一排
+    for(let n=0;n<20;n++) nonMine.add(n);    // 对手红前 4 排
+  }
+}
+
+// 棋力：值越小越强（1司令 .. 9工兵），11地雷最强
+// 推断文本的强度等级（越大越强），用于「只保留更强信息」
+const REVEAL_RANK = {
+  '工兵+':1,'排长+':2,'连长+':3,'营长+':4,'团长+':5,
+  '旅长+':6,'师长+':7,'军长+':8,'地雷':9
+};
+
+function setRevealed(abs, text){
+  if(!text) return;
+  const key = String(abs);
+  const cur = revealed[key];
+  if(!cur){ revealed[key] = text; return; }
+  const nr = REVEAL_RANK[text] || 0;
+  const cr = REVEAL_RANK[cur] || 0;
+  if(nr > cr) revealed[key] = text;      // 只允许更强信息覆盖
+}
+
+function inferText(myVal){
+  if(!myVal || myVal < 1 || myVal > 12) return null;   // 无效棋子不推断
+  if(myVal===1) return '地雷';                          // 司令都死了 → 对面一定是地雷
+  if(myVal===12) return null;                           // 军旗不动
+  return NAMES[myVal] + '+';
+}
+
+function renderOpp(){
+  const g=document.getElementById('oppGrid');
+  if(!g) return;
+  g.innerHTML='';
+  // ★ 对手棋盘：不旋转
+  //   opp_board[29]（对手#30，前线）→ DOM 29 = 屏幕右下角
+  //   opp_board[0] （对手#59，底线）→ DOM 0  = 屏幕左上角
+  g.style.transform='';
+  const order=[];
+  for(let p=0;p<30;p++) order.push(p);
+  for(const i of order){
+    const v=oppBoard[i];
+    let cls='cell';
+    if(ROWYING_OPP.has(i)) cls+=' rowying';
+    if(absOpp(i)===selAbs) cls+=' sel';
+    if(v!==0){ if(showNonBomb && nonBomb.has(absOpp(i))) cls+=' nonbomb';
+              if(showNonMine && nonMine.has(absOpp(i))) cls+=' nonmine'; }
+    // 该格的绝对坐标
+    const absC = (team===1) ? (30 + (29-i)) : (29 - i);
+    const minePiece = myOut[String(absC)];
+    let inner='';
+    if(minePiece){
+      // 我方棋子占据了对方区域
+      let pc='piece';
+      if(minePiece===12) pc+=' flag'; else if(minePiece===11) pc+=' mine';
+      else if(minePiece===10) pc+=' bomb'; else if(minePiece===1||minePiece===2) pc+=' boss';
+      inner=`<div class="${pc}">${NAMES[minePiece]}</div>`;
+    }
+    else if(revealed[String(absOpp(i))]){
+      // 推断出的棋子（如「排长+」「地雷」）
+      inner=`<div class="back" style="color:#fbbf24;border-color:#fbbf24">${revealed[String(absOpp(i))]}</div>`;
+    }
+    else if(v===undefined||v===-1){ inner='<div class="back">未知</div>'; }
+    else if(v===0){ }
+    else {
+      let pc='piece';
+      if(v===12) pc+=' flag'; else if(v===11) pc+=' mine'; else if(v===10) pc+=' bomb';
+      else if(v===1||v===2) pc+=' boss';
+      inner=`<div class="${pc}">${NAMES[v]}</div>`;
+    }
+    if(cheatOn && cheatLay.length===30 && cheatLay[i]>0){
+      inner += `<span class="cheatTag">${SHORT[cheatLay[i]]||'?'}</span>`;
+    }
+    g.innerHTML += `<div class="${cls}" onclick="clickOpp(${absOpp(i)})">${inner}</div>`;
+  }
+}
+
+function render(){
+  const g=document.getElementById('grid');
+  if(!g) return;
+  g.innerHTML='';
+  // 我方棋盘：直接顺序（board[0]=前线，board[25..29]=底线地雷军旗）
+  for(let i=0;i<30;i++){
+    const v=board[i]||0;
+    let cls='cell';
+    if(ROWYING_MINE.has(i)) cls+=' rowying';
+    if(absMine(i)===selAbs) cls+=' sel';
+    if(v!==0){ if(showNonBomb && nonBomb.has(absMine(i))) cls+=' nonbomb';
+              if(showNonMine && nonMine.has(absMine(i))) cls+=' nonmine'; }
+    let inner='';
+    if(v===-1){
+      const rt = revealed[String(absMine(i))];
+      inner = rt ? `<div class="back" style="color:#fbbf24;border-color:#fbbf24">${rt}</div>`
+                 : '<div class="back">未知</div>';
+    } else if(v){
+      let pc='piece';
+      if(v===12) pc+=' flag'; else if(v===11) pc+=' mine'; else if(v===10) pc+=' bomb';
+      else if(v===1||v===2) pc+=' boss';
+      inner=`<div class="${pc}">${NAMES[v]}</div>`;
+    }
+    if(cheatOn && cheatLay.length===30){
+      const ci = oppIdx(absMine(i));
+      if(ci>=0 && ci<30 && cheatLay[ci]>0){
+        inner += `<span class="cheatTag">${SHORT[cheatLay[ci]]||'?'}</span>`;
+      }
+    }
+    g.innerHTML += `<div class="${cls}" onclick="clickCell(${absMine(i)})">${inner}</div>`;
+  }
+}
+
+// 下方格子索引 -> 绝对坐标
+function absMine(i){ return (team===1) ? (29-i) : (30+i); }
+// 上方格子索引 -> 绝对坐标
+function absOpp(i){  return (team===1) ? (59 - i) : i; }
+
+// 某绝对坐标上是否有我方棋子
+function myPieceAt(abs){
+  const inMy = (team===1) ? (abs < 30) : (abs >= 30);
+  if(inMy){
+    const i = (team===1) ? (29-abs) : (abs-30);
+    if(i<0||i>=30) return 0;
+    const v = board[i];
+    return (v && v>0) ? v : 0;
+  }
+  return myOut[String(abs)] || 0;
+}
+
+// 绝对坐标 -> 棋盘行列（12行5列）
+function rcAbs(n){
+  if(n < 30) return [Math.floor(n/5), n%5];
+  return [6 + Math.floor((n-30)/5), (n-30)%5];
+}
+function isCampAbs(n){
+  return ROWYING_MINE.has(n) || ROWYING_OPP.has(n) || ROWYING.has(n);
+}
+
+function isLegalAbs(fa, ta){
+  if(fa===ta) return false;
+  if(fa<0||fa>59||ta<0||ta>59) return false;
+  return true;      // 放宽：合法性交给服务器判定
+}
+
+function paintSelAbs(){
+  const gm=document.getElementById('grid'), go=document.getElementById('oppGrid');
+  if(gm){ const cs=gm.children; for(let k=0;k<cs.length;k++) cs[k].classList.toggle('sel', absMine(k)===selAbs); }
+  if(go){ const cs=go.children; for(let k=0;k<cs.length;k++) cs[k].classList.toggle('sel', absOpp(k)===selAbs); }
+}
+
+function tryMoveAbs(fa, ta){
+  if(!isLegalAbs(fa, ta)){ lg(`走子 #${fa}→#${ta} 不合法`,'er'); return; }
+  const tgt = myPieceAt(ta);
+  if(tgt){ lg(`目标格 #${ta} 有自己的棋子`,'er'); return; }
+  selAbs = -1;
+  sendMoveAbs(fa, ta);
+}
+
+function clickCell(a){          // a = 绝对坐标（我方区域）
+  if(state!=='playing'){ lg('当前不是对战状态（'+state+'）','wa'); return; }
+  if(awaitingAck){ lg('等待确认中…','wa'); return; }
+  const i = (team===1) ? (29-a) : (a-30);
+  if(i<0||i>=30) return;
+  const v = board[i];
+  if(v && v > 0){                 // 有我的棋子 → 选中
+    selAbs = a; paintSelAbs();
+    const mi=document.getElementById('moveInfo'); if(mi) mi.textContent=`选中 #${a} ${NAMES[v]}`;
+    return;
+  }
+  if(selAbs >= 0){                // 作为目标
+    tryMoveAbs(selAbs, a);
+    return;
+  }
+  lg('该格为空','wa');
+}
+
+function clickOpp(a){           // a = 绝对坐标（对方区域）
+  if(state!=='playing'){ lg('当前不是对战状态（'+state+'）','wa'); return; }
+  if(awaitingAck){ lg('等待确认中…','wa'); return; }
+  const mine = myOut[String(a)];
+  if(mine){                       // 我方棋子已在这格 → 选中
+    selAbs = a; paintSelAbs();
+    const mi=document.getElementById('moveInfo'); if(mi) mi.textContent=`选中 #${a} ${NAMES[mine]}（在对方区域）`;
+    return;
+  }
+  if(selAbs >= 0){
+    tryMoveAbs(selAbs, a);
+    return;
+  }
+  lg('先在下方选一颗自己的棋子','wa');
+}
+
+async function sendMoveAbs(fa, ta){
+  const r = await post('/api/move3', {sid:SID, from:fa, to:ta});
+  if(!r.ok){ lg('走子失败: '+r.msg,'er'); return; }
+  setAck(true);
+  lg(`走子 #${fa}→#${ta} 已发送，等确认…`,'st');
+}
+
+async function sendMove2(f, t){
+  setAck(true);
+  const r=await post('/api/move2',{sid:SID, from:f, to:t});
+  if(!r.ok){ setAck(false); lg('走子失败: '+r.msg,'er'); return; }
+  lg(`走子 坐标${r.abs_from}→${r.abs_to} 已发送，等确认…`,'st');
+}
+
+async function sendMove(f, t){
+  const d=await post('/api/move',{sid:SID, from:f, to:t});
+  if(!d.ok){
+    lg('走子失败: '+d.msg,'er');
+    setAck(false);
+    board[f]=board[t]; board[t]=0; render();   // 回滚
+    return;
+  }
+  setAck(true);
+  lg(`走子 坐标${d.abs_from}→${d.abs_to} 已发送，等确认…`,'st');
+}
+
+async function poll(){
+  if(!SID) return;
+  const r=await fetch('/api/state?sid='+SID);
+  if(!r.ok) return;
+  const d=await r.json();
+  if(!d.ok) return;
+  state=d.state||''; team=d.team;
+  // 阵营外框：我方红→红框，我方蓝→蓝框；对手反之
+  const gm=document.getElementById('grid'), go=document.getElementById('oppGrid');
+  if(gm && go){
+    const myCls  = (team===1) ? 'side-red'  : 'side-blue';
+    const oppCls = (team===1) ? 'side-blue' : 'side-red';
+    gm.classList.remove('side-red','side-blue'); gm.classList.add(myCls);
+    go.classList.remove('side-red','side-blue'); go.classList.add(oppCls);
+  }
+  const st=document.getElementById('stateTag'); if(st) st.textContent='状态：'+state;
+  const tt=document.getElementById('teamTag'); if(tt) tt.textContent='阵营：'+(team===1?'红方(先手)':team===0?'蓝方(后手)':'-');
+  const opp = d.opponent || '';
+  const oe=document.getElementById('oppName2'); if(oe) oe.textContent = opp ? '（'+opp+'）' : '';
+  const pl=document.getElementById('players');
+  if(pl){
+    pl.textContent = opp || '-';
+    pl.style.fontSize = opp ? '18px' : '13px';
+    pl.style.fontWeight = opp ? '800' : '400';
+    pl.style.color = opp ? (d.opp_known ? '#3fb950' : '#c9d1d9') : '#8b98a8';
+    pl.title = opp ? (d.opp_known ? '农场里有该对手的棋谱' : '农场里没有该对手的棋谱') : '';
+  }
+  const cd=document.getElementById('cd'); if(cd) cd.textContent = (d.countdown>=0) ? (d.countdown+'s') : '-';
+  if(d.board && d.board.length){
+    board = d.board.slice();
+    render();                       // ★ 每次都渲染，不做差异比较
+  }
+  if(d.my_out) myOut = d.my_out;
+  if(d.opp_board && d.opp_board.length){
+    oppBoard = d.opp_board.slice();
+    renderOpp();
+    const zs = oppBoard.map((v,i)=>v===0?i:-1).filter(i=>i>=0);
+    if(lg._lastZ !== zs.join(',')) { lg._lastZ = zs.join(','); lg('opp_board 空位: ['+zs.join(',')+']'); }
+  }
+  if(d.last_move){
+    const mi=document.getElementById('moveInfo'); if(mi) mi.textContent=`最后走子 ${d.last_move[0]} → ${d.last_move[1]}`;
+  }
+  if(d.settle){
+    const s=d.settle; const box=document.getElementById('settleBox');
+    box.style.display='block';
+    if(s.n1){
+      document.getElementById('settleTxt').textContent =
+        `${s.n1} ${s.s1} 分  vs  ${s.n2} ${s.s2} 分\n\n` +
+        `布局1: ${JSON.stringify(s.lay1)}\n布局2: ${JSON.stringify(s.lay2)}`;
+    } else {
+      document.getElementById('settleTxt').textContent = JSON.stringify(s);
+    }
+  }
+  if(d.err) lg('错误: '+d.err,'er');
+  if(d.recv_log && d.recv_log.length){
+    const tail=d.recv_log[d.recv_log.length-1];
+    if(tail!==lastRecvTail){
+      for(let k=Math.max(0,lastRecvLen); k<d.recv_log.length; k++){
+        const line = d.recv_log[k];
+        const isNoise = NOISE_OFFS.some(o=>line.includes(o));
+        if(isNoise) lgNoise('收 '+line);
+        else        lg('收 '+line,'muted');
+      }
+      lastRecvLen=d.recv_log.length; lastRecvTail=tail;
+    }
+  }
+  for(const ev of (d.events||[])){
+    if(ev.t==='game_start'){ initNonBomb(); lg(`游戏开始 阵营=${ev.team===1?'红':'蓝'}  非炸弹初始: ${[...nonBomb].join(',')}`,'st'); }
+    else if(ev.t==='battle_start'){ lg('战斗开始，可以走子','st'); awaitingAck=false; }
+    else if(ev.t==='layout_ack'){ lg('布阵已确认','st'); awaitingAck=false; }
+    else if(ev.t==='move'){
+      const who = ev.mine ? '【我方】' : '【对方】';
+      const f0=ev.from, t0=ev.to, code0=ev.code||1;
+
+      // —— 作弊布局跟随棋子 ——
+      if(cheatOn && cheatLay.length===30){
+        const fi = oppIdx(f0), ti = oppIdx(t0);
+        const validF = (fi>=0 && fi<30), validT = (ti>=0 && ti<30);
+        if(!ev.mine){
+          // 对方走子
+          if(validF && validT && code0===1){ cheatLay[ti] = cheatLay[fi]; }
+          if(validF) cheatLay[fi] = 0;
+        } else {
+          // 我方走子
+          if(code0===1 && validT) cheatLay[ti] = 0;      // 我方吃掉对方
+          else if(code0===2 && validT) cheatLay[ti] = 0; // 我方死？对方仍在 → 其实不清
+          else if(code0===3 && validT) cheatLay[ti] = 0; // 同归于尽
+        }
+      }
+
+      // —— 标签跟随 & 棋力推断 ——
+      // 移动过的棋子一定不是地雷
+      nonMine.delete(f0); nonMine.add(t0);
+
+      if(!ev.mine){
+        // 对方走子
+        if(code0===2){   // 对方死 → 清掉目标格标签
+          nonBomb.delete(t0); nonMine.delete(t0); delete revealed[String(t0)];
+        }
+        if(nonBomb.has(f0)){ nonBomb.delete(f0); nonBomb.add(t0); }
+        if(code0===1){
+          nonBomb.add(t0);                      // 对方存活 → 非炸弹
+          // 对方吃了我方棋子 → 推断它比我方强一级
+          const eaten = ev.eaten_piece || 0;
+          if(eaten){
+            setRevealed(t0, inferText(eaten));
+            if(eaten===9) nonMine.add(t0);
+          }
+        }
+      } else {
+        // 我方走子
+        // 我方棋子值（用于推断对方棋力）
+        const myVal = ev.my_piece || 0;   // 后端在清空前记录的棋子值
+        if(code0===2){
+          // 我方死、对方活 → 对方比我方强一级（已知地雷则不再改）
+          nonBomb.add(t0);
+          setRevealed(t0, inferText(myVal));
+          if(myVal===9) nonMine.add(t0);
+        } else if(code0===1 || code0===3){
+          // 我方成功/同归于尽 → 对方那颗没了，清掉它的所有标签
+          nonBomb.delete(t0); nonMine.delete(t0); delete revealed[String(t0)];
+        }
+      }
+      renderOpp(); render();
+      lg(`${who}走子 ${ev.from} → ${ev.to} code=${ev.code||1}  (opp[${(ev.oi||[]).join(',')}] mine[${(ev.mi||[]).join(',')}])`);
+      if(awaitingAck && ev.mine) setAck(false);
+    }
+    else if(ev.t==='settle') lg('收到结算','st');
+    else if(ev.t==='error') lg('服务端: '+ev.msg,'er');
+    else if(ev.t==='frame') lg(`★ 未知帧 ${ev.off} len=${ev.len} hex=${ev.hex.slice(0,120)}...`,'wa');
+    else if(ev.t==='countdown') lg(`倒计时 ${ev.sec}s`);
+    else if(ev.t==='flag_exposed') lg(`★ 对手军旗暴露！位置 #${ev.pos}`,'er');
+  }
+}
+oppBoard=new Array(30).fill(-1);
+render();
+renderOpp();
+
+// ?auto=昵称 自动登录 + 进区 + 开始（调试用）
+(function(){
+  const m=location.search.match(/[?&]auto=([^&]*)/);
+  if(!m) return;
+  const nick=decodeURIComponent(m[1])||'玩家 70000';
+  document.getElementById('nick').value=nick;
+  setTimeout(()=>{ login().then(()=>{ setTimeout(()=>act('enter'),800); setTimeout(()=>act('start'),1800); setTimeout(()=>doLayout(),3500); }); }, 300);
+})();
+</script>
+</html>
