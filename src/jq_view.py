@@ -116,6 +116,12 @@ button.g{background:#333c46;border-color:#39424d}
 .muted{color:#8b9bb0;font-size:13px}
 </style>
 <h1>军棋对手布局库</h1>
+<div class=card style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+  <b style="font-size:13px;color:#c9d1d9">采集器</b>
+  <button onclick="farmGo('start')" style="background:#238636;border-color:#238636">▶ 释放采集者（5个）</button>
+  <button onclick="farmGo('stop')" style="background:#da3633;border-color:#da3633">■ 收回采集者</button>
+  <span id=fs style="font-size:12.5px;color:#8b9bb0">检查中…</span>
+</div>
 <div><input id=q placeholder="输入对手昵称数字，如 26220" size=22>
 <button onclick="load()">查询</button>
 <button class=g onclick="clearMarks()">清除标记</button>
@@ -124,6 +130,31 @@ button.g{background:#333c46;border-color:#39424d}
 <div id=out></div>
 <script>
 let cur='', marks=[];
+
+async function farmRefresh(){
+  try{
+    const r = await fetch('/api/farm/status');
+    const d = await r.json();
+    const el = document.getElementById('fs');
+    el.textContent = d.running ? `运行中 · pid=${d.pid} · ${d.workers} 个采集员` : '未运行';
+    el.style.color = d.running ? '#3fb950' : '#8b9bb0';
+  }catch(e){}
+}
+async function farmGo(act){
+  const el = document.getElementById('fs');
+  el.textContent = act==='start' ? '正在释放…' : '正在收回…';
+  el.style.color = '#8b9bb0';
+  try{
+    const r = await fetch('/api/farm/'+act);
+    const d = await r.json();
+    el.textContent = d.msg || (d.ok?'完成':'失败');
+    el.style.color = d.ok ? '#3fb950' : '#f85149';
+    setTimeout(farmRefresh, 1200);
+  }catch(e){ el.textContent = '请求失败: '+e; el.style.color='#f85149'; }
+}
+setTimeout(farmRefresh, 500);
+setInterval(farmRefresh, 5000);
+
 function q(){
   const m=location.search.match(/name=(\d+)/);
   if(m) return m[1];                 // 详情页：URL 参数优先
