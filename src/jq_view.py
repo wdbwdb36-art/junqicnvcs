@@ -4,7 +4,7 @@
 """
 import json, os, sqlite3, time, urllib.parse
 from urllib.parse import urlparse  # noqa
-from http.server import HTTPServer,BaseHTTPRequestHandler
+from http.server import HTTPServer, ThreadingHTTPServer, BaseHTTPRequestHandler
 DB=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),"data","farm.db")
 NAMES={0:'空',1:'司令',2:'军长',3:'师长',4:'旅长',5:'团长',6:'营长',7:'连长',8:'排长',9:'工兵',10:'炸弹',11:'地雷',12:'军旗'}
 LOGS_HTML = r"""<!doctype html><meta charset=utf-8><title>采集日志</title>
@@ -17,6 +17,14 @@ button{background:#238636;border-color:#238636;cursor:pointer}
 #log{background:#05070a;border:1px solid #21262d;border-radius:8px;padding:12px;height:calc(100vh - 110px);overflow:auto;white-space:pre-wrap;word-break:break-all;line-height:1.45}
 .g{color:#3fb950}.y{color:#d29922}.r{color:#f85149}.b{color:#58a6ff}
 </style>
+<h2>🤖 采集器控制 <span id=fs style="color:#8b949e;font-size:12px"></span></h2>
+<div class=bar>
+  <button onclick="farmGo('start')" style="background:#238636;border-color:#238636">▶ 释放采集者（5个）</button>
+  <button onclick="farmGo('stop')" style="background:#da3633;border-color:#da3633">■ 收回采集者</button>
+  <button class=g onclick="farmRefresh()">检查状态</button>
+  <span id=fmsg style="color:#8b949e;font-size:12px"></span>
+</div>
+
 <h2>📋 采集日志 <span id=info style="color:#8b949e;font-size:12px"></span></h2>
 <div class=bar>
   <select id=f onchange="load()"></select>
@@ -34,6 +42,30 @@ async function clearLogs(){
   alert(d.ok?('已清空 '+d.deleted+' 条'):('清空失败: '+d.msg));
   load();
 }
+async function farmRefresh(){
+  try{
+    const r = await fetch('/api/farm/status');
+    const d = await r.json();
+    document.getElementById('fs').textContent = d.running
+      ? `运行中 · pid=${d.pid} · ${d.workers} 个采集员`
+      : '未运行';
+    document.getElementById('fs').style.color = d.running ? '#3fb950' : '#8b949e';
+  }catch(e){}
+}
+async function farmGo(act){
+  const btnMsg = document.getElementById('fmsg');
+  btnMsg.textContent = act==='start' ? '正在释放…' : '正在收回…';
+  try{
+    const r = await fetch('/api/farm/'+act);
+    const d = await r.json();
+    btnMsg.textContent = d.msg || (d.ok?'完成':'失败');
+    btnMsg.style.color = d.ok ? '#3fb950' : '#f85149';
+    farmRefresh();
+  }catch(e){ btnMsg.textContent = '请求失败: '+e; }
+}
+setTimeout(farmRefresh, 800);
+setInterval(farmRefresh, 5000);
+
 async function load(){
   const f=document.getElementById('f').value;
   const r=await fetch('/api/logs?file='+encodeURIComponent(f)+'&lines=500');
@@ -197,6 +229,73 @@ async function loadDaily(){
 }
 load();loadDaily();setInterval(()=>{load();loadDaily()},60000);
 </script>"""
+# ---------- 采集器控制 ----------
+import subprocess, signal, os as _os
+
+ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+PID_FILE = "/tmp/junqi-farm.pid"
+FARM_LOG = _os.path.join(ROOT, "farm.log")
+
+def _pid_alive(pid):
+    try:
+        _os.kill(pid, 0)
+        return True
+    except Exception:
+        return False
+
+def farm_status():
+    if not _os.path.exists(PID_FILE):
+        return {"running": False, "pid": 0, "workers": 0}
+    try:
+        pid = int(open(PID_FILE).read().strip())
+    except Exception:
+        return {"running": False, "pid": 0, "workers": 0}
+    if not _pid_alive(pid):
+        return {"running": False, "pid": 0, "workers": 0}
+    n = 0
+    try:
+        out = subprocess.check_output(["pgrep", "-P", str(pid)], text=True)
+        n = len([x for x in out.split() if x])
+    except Exception:
+        pass
+    return {"running": True, "pid": pid, "workers": n or 5}
+
+def farm_start(n=5):
+    st = farm_status()
+    if st["running"]:
+        return {"ok": False, "msg": f"已在运行（pid={st['pid']}，{st['workers']} 个采集员）"}
+    env = _os.environ.copy()
+    env["FARM_API"] = "http://127.0.0.1:8787/api/ingest"
+    env["STAGGER"] = "10"
+    env["PYTHONUNBUFFERED"] = "1"
+    cmd = ["python3", "-u", _os.path.join(ROOT, "src", "farm_v2.py"),
+           "--n", str(n), "--pre", "20", "--rounds", "999999",
+           "--db", _os.path.join(ROOT, "data", "farm.db")]
+    lf = open(FARM_LOG, "a")
+    pr = subprocess.Popen(cmd, cwd=ROOT, env=env,
+                          stdout=lf, stderr=subprocess.STDOUT,
+                          start_new_session=True)
+    open(PID_FILE, "w").write(str(pr.pid))
+    return {"ok": True, "pid": pr.pid, "workers": n,
+            "msg": f"已释放 {n} 个采集员（pid={pr.pid}）"}
+
+def farm_stop():
+    st = farm_status()
+    if not st["running"]:
+        return {"ok": False, "msg": "当前没有运行中的采集器"}
+    pid = st["pid"]
+    try:
+        _os.killpg(_os.getpgid(pid), signal.SIGTERM)
+    except Exception:
+        try: _os.kill(pid, signal.SIGKILL)
+        except Exception: pass
+    time.sleep(1)
+    try:
+        if _os.path.exists(PID_FILE): _os.remove(PID_FILE)
+    except Exception:
+        pass
+    return {"ok": True, "msg": f"已收回采集者（pid={pid}）"}
+
 class H(BaseHTTPRequestHandler):
     def _send(self,code,body,ct="application/json"):
         self.send_response(code); self.send_header("Content-Type",ct+"; charset=utf-8")
@@ -287,6 +386,17 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(out)
 
     def do_GET(self):
+        u0 = urlparse(self.path)
+        if u0.path in ("/api/farm/status", "/api/farm/start", "/api/farm/stop"):
+            try:
+                if u0.path.endswith("status"): resp = farm_status()
+                elif u0.path.endswith("start"): resp = farm_start(5)
+                else: resp = farm_stop()
+            except Exception as e:
+                resp = {"ok": False, "msg": str(e)}
+            body = json.dumps(resp, ensure_ascii=False).encode()
+            return self._send(200, body)
+
         u=urllib.parse.urlparse(self.path); qs=urllib.parse.parse_qs(u.query)
         if u.path=="/":
             nm=(qs.get('name',[''])[0] or '').strip()
@@ -363,7 +473,16 @@ class H(BaseHTTPRequestHandler):
             stat_total = st[0] if st else 0
             stat_flees = st[1] if st else 0
             stat_rate  = round(stat_flees*100.0/stat_total,1) if stat_total else 0
-            lays=[(ts,json.loads(l)) for ts,l in rows]
+            def _parse_lay(txt):
+                """兼容三种存储格式：'[9,8..]' / '9,8..' / 双重编码的 '"[9,8..]"'"""
+                t = (txt or "").strip()
+                # 布局数据只有数字和逗号，去掉所有引号即可（兼容双重编码的脏数据）
+                t = t.replace('"', '').replace("'", "").strip()
+                if not t: return []
+                if t.startswith("["):
+                    return json.loads(t)
+                return [int(x) for x in t.split(",") if x.strip()]
+            lays=[(ts,_parse_lay(l)) for ts,l in rows]
             total=len(lays)
             def ok(l):
                 for m in marks:
@@ -385,5 +504,10 @@ class H(BaseHTTPRequestHandler):
         self._send(404,b'{}')
     def log_message(self,*a): pass
 if __name__=="__main__":
-    print("http://127.0.0.1:8787")
-    HTTPServer(("127.0.0.1",8787),H).serve_forever()
+    HOST = os.environ.get("VIEW_HOST","127.0.0.1")
+    PORT = int(os.environ.get("VIEW_PORT","8787"))
+    print(f"http://{HOST}:{PORT}  DB={DB}")
+    class _Srv(ThreadingHTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+    _Srv((HOST,PORT),H).serve_forever()
