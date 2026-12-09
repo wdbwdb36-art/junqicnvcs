@@ -23,7 +23,9 @@ def farm_has(nick):
     _KNOWN_CACHE[nick] = ok
     return ok
 
-DB_PATH = os.environ.get("FARM_DB", os.path.join(os.path.dirname(__file__), "..", "..", "..", "data", "farm.db"))
+DB_PATH = os.environ.get("FARM_DB",
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "farm.db"))
+os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
 SESSIONS = {}          # sid -> Session
 LOCK = threading.Lock()
@@ -170,9 +172,10 @@ class H(BaseHTTPRequestHandler):
                 con.close()
                 if not row or not row[0]:
                     return self._json({"ok":False,"msg":f"农场里没有 {opp} 的棋谱"}, 200)
-                raw_lay = row[0]
-                if raw_lay.strip().startswith("["):
-                    lay = json.loads(raw_lay)          # 采集器存的 "[9, 8, 9, ...]"
+                raw_lay = (row[0] or "").strip()
+                raw_lay = raw_lay.replace('"', '').replace("'", "").strip()
+                if raw_lay.startswith("["):
+                    lay = json.loads(raw_lay)
                 else:
                     lay = [int(x) for x in raw_lay.split(",") if x.strip()]
                 lay = [int(v) for v in lay]

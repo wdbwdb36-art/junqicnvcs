@@ -1,7 +1,22 @@
 """军棋协议层（从 farm_v2 提取，供 game 服务复用）"""
 import os, socket, struct, time, zlib
 
-SERVER = ("JUNQI_SERVER_HOST", 8500)
+_srv = os.environ.get("JQ_SERVER", "JUNQI_SERVER_HOST:8500")
+_h, _, _p = _srv.partition(":")
+SERVER = (_h, int(_p) if _p.isdigit() else 8500)
+
+if SERVER[0] == "JUNQI_SERVER_HOST":
+    import sys as _sys
+    _sys.stderr.write(
+        "\n" + "=" * 60 + "\n"
+        "  ❌ 还没配置军棋服务器地址\n\n"
+        "  方式一（推荐）：设置环境变量\n"
+        "      export JQ_SERVER=\"1.2.3.4:8500\"\n\n"
+        "  方式二：编辑 game/proto.py 第 4 行\n"
+        "      _srv = \"1.2.3.4:8500\"\n"
+        + "=" * 60 + "\n\n"
+    )
+    raise SystemExit(2)
 XOR_CMD, KEY_X2, KEY_X3, HDR_XOR = 0xC7B1, 0x02, 0x10, 0x2713
 
 OFF_LOGIN, OFF_REFRESH, OFF_ENTER, OFF_START = 0x0000, 0x0004, 0x0007, 0x000a

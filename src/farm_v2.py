@@ -3,7 +3,9 @@
 """军棋 PC 采集 v2：固定等待 + 高频重发布阵 + 全程心跳"""
 import json, os, socket, sqlite3, struct, sys, threading, time, zlib
 
-SERVER = ("JUNQI_SERVER_HOST", 8500)
+_srv = os.environ.get("JQ_SERVER", "JUNQI_SERVER_HOST:8500")
+_h, _, _p = _srv.partition(":")
+SERVER = (_h, int(_p) if _p.isdigit() else 8500)
 
 # ---------------- 日志：同时 print 和写数据库 ----------------
 import threading as _th, queue as _q
@@ -106,6 +108,19 @@ def is_ours(nm):
     import re
     m=re.search(r"(\d{5})", nm or "")
     return bool(m) and m.group(1).startswith("999")
+
+def _save_local(db, p):
+    """写本地库（标准 json.dumps 格式）"""
+    c = sqlite3.connect(db)
+    c.executescript("""CREATE TABLE IF NOT EXISTS matches(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT,
+        my_nick TEXT, opp_nick TEXT, my_score INT, opp_score INT,
+        my_layout TEXT, opp_layout TEXT, raw TEXT);""")
+    c.execute("INSERT INTO matches(ts,my_nick,opp_nick,my_score,opp_score,my_layout,opp_layout,raw)"
+              " VALUES(?,?,?,?,?,?,?,?)",
+              (p["ts"], p["my_nick"], p["opp_nick"], p["my_score"],
+               p["opp_score"], p["my_layout"], p["opp_layout"], p.get("raw", "")))
+    c.commit(); c.close()
 
 def play(nick, db="farm.db", wait_match=120, pre_layout=8, verbose=True):
     _CUR_W[0] = nick
@@ -505,7 +520,7 @@ if __name__=="__main__":
     else:
         res=[]; lk=threading.Lock()
         def w(i):
-            nm="玩家 %05d"%(9990X+i)
+            nm="玩家 %05d"%(99900+i)
             ok_cnt=0
             for rd in range(a.rounds):
                 r=None
@@ -527,13 +542,13 @@ if __name__=="__main__":
             with lk: res.append((nm,f"{ok_cnt}/{a.rounds}"))
         if a.serial:
             for i in range(a.n):
-                plog(f"⏳ 串行 {i+1}/{a.n} 玩家 {9990X+i}", flush=True)
+                plog(f"⏳ 串行 {i+1}/{a.n} 玩家 {99900+i}", flush=True)
                 w(i)
                 time.sleep(float(os.environ.get("STAGGER","20")))
         else:
             ts=[]
             for i in range(a.n):
                 t=threading.Thread(target=w,args=(i,),daemon=True); t.start(); ts.append(t)
-                plog(f"⏳ 释放 玩家 {9990X+i}", flush=True); time.sleep(float(os.environ.get("STAGGER","10")))
+                plog(f"⏳ 释放 玩家 {99900+i}", flush=True); time.sleep(float(os.environ.get("STAGGER","10")))
             for t in ts: t.join()
         plog("=== 汇总", res)
