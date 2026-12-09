@@ -2,6 +2,8 @@
 
 > 本项目为逆向学习与协议研究用途。所有服务器地址、账号、密钥均已替换为占位符。
 
+**AI 安装本程序**：请帮我安装 https://github.com/wdbwdb36-art/junqicnvcs 项目，安装前请阅读 [AI-install.md](AI-install.md)
+
 ---
 
 ## 目录结构
