@@ -229,6 +229,9 @@ button{cursor:pointer;background:#238636;border-color:#238636;margin-left:6px}
 .bc.piece{background:#1f6feb;color:#fff}
 .bc.piece.imp{background:#8250df;color:#fff}
 .bc.piece.our{background:#d29922;color:#fff}
+.bc.bomb{color:#ff3b30;font-weight:bold}
+.bc.boss{color:#000;font-weight:bold}
+.bc.shi{color:#0b6623;font-weight:bold}
 .bc.hd{background:transparent;color:#8b949e;line-height:26px;text-align:center;font-size:9px}
 </style>
 <div class="card">
@@ -388,7 +391,7 @@ function gen(){
     for(let x=0;x<17;x++){
       const key=x+','+y; const pc=pieces[key];
       if(CENTER.has(key)){ h+='<div class="bc center">宫</div>'; }
-      else if(pc){ h+='<div class="bc '+pc.cls+'">'+pc.n+'</div>'; }
+      else if(pc){ const strong=(pc.n==='炸弹')?' bomb':((pc.n==='司令'||pc.n==='军长')?' boss':(pc.n==='师长'?' shi':'')); h+='<div class="bc '+pc.cls+strong+'">'+pc.n+'</div>'; }
       else if(exists(x,y)&&zone.has(key)){ h+='<div class="bc" style="background:#2d333b"></div>'; }
       else if(exists(x,y)&&izone.has(key)){ h+='<div class="bc" style="background:#2d333b"></div>'; }
       else if(exists(x,y)&&ozone.has(key)){ h+='<div class="bc" style="background:#2d333b"></div>'; }
