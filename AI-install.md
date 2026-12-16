@@ -13,6 +13,7 @@
 - 一个网页版游戏服务（`game/server.py`）
 - 一个数据采集器（`src/farm_v2.py`）
 - 一个布局查询网页（`src/jq_view.py`）
+- 四国军棋（2v2）采集器两套：`src/siguo_farm.py`（V1）、`src/siguo_farm_v2.py`（V2）与解析器 `src/siguo_parse.py`
 
 **技术栈**：纯 Python 3.9+ 标准库，**零第三方依赖**，不需要 `pip install`。
 
@@ -189,6 +190,42 @@ sleep 30 && tail -20 /tmp/junqi-farm.log
 
 ---
 
+---
+
+## 6.5 四国军棋采集器（可选）
+
+四国军棋（2v2）有独立的一套采集脚本、解析器与查询页（双人军棋之外的另一块）。
+
+| 脚本 | 说明 |
+|---|---|
+| `src/siguo_farm.py` | 四国 **V1**：游客号 88801~88809（预留号，入库时过滤）；进局后**只挂机**——只发心跳、不发走子，每回合超时，5 次后系统自动认输（`0x0111` event=04），留在房间等 `0x0116` 终局，解析四家布局入库 |
+| `src/siguo_farm_v2.py` | 四国 **V2**：固定号 44401~44409；进局后**主动走子**——`0x010A` 拿座位 → `0x010D` 轮到自己 → `0x0008` 走子 → `0x010F` 走子确认 → 走满 6 步后发 `0x000C` 投降，等 `0x0116` 清算终局 |
+| `src/siguo_parse.py` | 四国协议解析（`0x0116` 布局还原、`0x010A` 座位/昵称、`0x0110` 明牌、`0x0112` 提示）|
+
+**为什么又开发 V2（V1 与 V2 的区别）**：
+- V1 是「只挂机」采集：靠每回合超时、5 次自动认输来结束对局，一局耗时长，遇到真人玩家还会被拖住；
+- V2 是「主动参与」采集：走满 6 步后主动投降，**更快结束一局、更快拿到 `0x0116` 的完整布局**，同时验证走子/投降（`0x0008`/`0x010F`/`0x000C`/`0x0111` event=03）这条协议链路；
+- 两者互相独立：V2 不改 V1，用独立账号段（44401~44409）、独立代理端口段（10100+）、独立日志 `logs/siguov2.log`；
+- V1 还有队列缓存协调（`flock` 文件锁 `data/siguo_queue.lock`；同一时刻只有一个采集员在队列，收到 `0x0109` 开局释放）与轮换（非 0–8 点队列占用超 3 分钟 → 全体换 IP/设备指纹；用过的出口 IP 24h 内不复用）；V2 前期不启用队列锁。
+
+**启动（二选一或都要）**：
+
+```bash
+# 四国 V1（走代理；默认入库只推本地，末尾加 remote 则本地+远程双推）
+SIGUO_PROXY_HOST=YOUR_PROXY_HOST SIGUO_PROXY_ACCOUNT=YOUR_PROXY_LOGIN SIGUO_PROXY_PASS=YOUR_PROXY_PASS \
+  SIGUO_NICK="棋手 88801" python3 src/siguo_farm.py --guest
+
+# 四国 V2（走代理；参数同上）
+SIGUO_PROXY_HOST=YOUR_PROXY_HOST SIGUO_PROXY_ACCOUNT=YOUR_PROXY_LOGIN SIGUO_PROXY_PASS=YOUR_PROXY_PASS \
+  SIGUO_NICK="棋手 44401" python3 src/siguo_farm_v2.py --guest
+```
+
+**四国查询页**：`http://127.0.0.1:8787/siguo`（列表）→ `http://127.0.0.1:8787/siguo?name=NNNNN`（预览/生成大棋盘）；`/siguov2` 同 `/siguo`。
+
+协议与坐标文档：`PROTOCOL-SIGUO.md`、`BOARD-AND-PIECES.md`、`SIGUO-V2-FRONTEND.md`。
+
+---
+
 ## 7. 安装完成检查表
 
 对每一项执行验证，**全部通过才算安装成功**：
@@ -255,9 +292,12 @@ junqicnvcs/
 │   └── index.html   前端（单文件，无依赖）
 ├── gameweb/         早期 SSE 版本（参考用）
 └── src/
-    ├── farm_v2.py   采集器
-    ├── jq_view.py   布局查询 + 数据入库 API
-    └── legacy/      历史脚本
+    ├── farm_v2.py        双人采集器（支持 SOCKS5 代理 + remote 双推开关）
+    ├── jq_view.py        布局查询 + 数据入库 API（/siguo、/siguov2 新前端）
+    ├── siguo_farm.py     四国 V1 采集器（只挂机）
+    ├── siguo_farm_v2.py  四国 V2 采集器（主动走子 + 投降）
+    ├── siguo_parse.py    四国协议解析
+    └── legacy/           历史脚本
 ```
 
 ---
