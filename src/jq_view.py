@@ -207,23 +207,23 @@ load(); setInterval(function(){ if(document.getElementById('auto').checked) load
 
 SIGUOV2_HTML = r"""<!doctype html><meta charset=utf-8><title>四国军棋 · 新局布局预览</title>
 <style>
-body{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:#0d1117;color:#c9d1d9;margin:0;padding:14px}
-.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;margin-bottom:12px}
-.title{font-size:14px;color:#58a6ff;margin-bottom:8px}
-.muted{color:#8b949e;font-size:12px}
-.cols{display:flex;gap:18px;flex-wrap:wrap}
-.col{flex:1;min-width:280px}
-.mini{display:grid;grid-template-columns:repeat(5,26px);grid-auto-rows:26px;gap:1px;display:inline-grid}
-.mc{font-size:10px;line-height:26px;text-align:center;background:#21262d;border-radius:3px;overflow:hidden}
+body{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:#0d1117;color:#c9d1d9;margin:0;padding:8px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:7px;margin-bottom:6px}
+.title{font-size:12px;color:#58a6ff;margin-bottom:4px}
+.muted{color:#8b949e;font-size:11px}
+.cols{display:flex;gap:10px;flex-wrap:wrap}
+.col{flex:1;min-width:220px}
+.mini{display:grid;grid-template-columns:repeat(5,18px);grid-auto-rows:18px;gap:1px;display:inline-grid}
+.mc{font-size:7px;line-height:18px;text-align:center;background:#21262d;border-radius:3px;overflow:hidden}
 .mc.e{background:#0d1117}
-select,button,input{font-size:13px;padding:4px 8px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#c9d1d9}
+select,button,input{font-size:11px;padding:2px 6px;border-radius:5px;border:1px solid #30363d;background:#21262d;color:#c9d1d9}
 button{cursor:pointer;background:#238636;border-color:#238636;margin-left:6px}
-.tab{font-size:13px;padding:3px 8px;border:1px solid #30363d;border-radius:6px;cursor:pointer;margin-right:6px;display:inline-block;background:#0d1117}
+.tab{font-size:11px;padding:2px 6px;border:1px solid #30363d;border-radius:5px;cursor:pointer;margin-right:4px;display:inline-block;background:#0d1117}
 .tab.on{border-color:#58a6ff;background:#1f6feb33}
-.mate{font-size:13px;padding:3px 8px;border:1px solid #30363d;border-radius:6px;cursor:pointer;margin:0 6px 6px 0;display:inline-block;background:#0d1117}
+.mate{font-size:11px;padding:2px 6px;border:1px solid #30363d;border-radius:5px;cursor:pointer;margin:0 4px 4px 0;display:inline-block;background:#0d1117}
 .mate:hover{border-color:#58a6ff}
-#board{display:grid;grid-template-columns:repeat(18,26px);grid-auto-rows:26px;gap:1px;font-size:10px}
-.bc{background:#21262d;border-radius:3px;text-align:center;line-height:26px;font-size:9px;overflow:hidden}
+#board{display:grid;grid-template-columns:repeat(18,31px);grid-auto-rows:31px;gap:1px;font-size:12px}
+.bc{background:#21262d;border-radius:3px;text-align:center;line-height:31px;font-size:11px;overflow:hidden}
 .bc.void{background:transparent}
 .bc.center{background:#30363d;color:#8b949e}
 .bc.piece{background:#1f6feb;color:#fff}
@@ -232,7 +232,7 @@ button{cursor:pointer;background:#238636;border-color:#238636;margin-left:6px}
 .bc.bomb{color:#ff3b30;font-weight:bold}
 .bc.boss{color:#000;font-weight:bold}
 .bc.shi{color:#0b6623;font-weight:bold}
-.bc.hd{background:transparent;color:#8b949e;line-height:26px;text-align:center;font-size:9px}
+.bc.hd{background:transparent;color:#8b949e;line-height:31px;text-align:center;font-size:11px}
 </style>
 <div class="card">
   <div class="cols">
@@ -392,7 +392,7 @@ function gen(){
       const key=x+','+y; const pc=pieces[key];
       const inBottom=(y>=11&&y<=16&&x>=6&&x<=10);
       if(CENTER.has(key)){ h+='<div class="bc center">宫</div>'; }
-      else if(key==='8,13'){ h+='<div class="bc center">我</div>'; }
+      else if(key==='8,12'){ h+='<div class="bc center">我</div>'; }
       else if(inBottom){ h+='<div class="bc void"></div>'; }
       else if(pc){ const strong=(pc.n==='炸弹')?' bomb':((pc.n==='司令'||pc.n==='军长')?' boss':(pc.n==='师长'?' shi':'')); h+='<div class="bc '+pc.cls+strong+'">'+pc.n+'</div>'; }
       else if(exists(x,y)&&zone.has(key)){ h+='<div class="bc" style="background:#2d333b"></div>'; }
