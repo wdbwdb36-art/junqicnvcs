@@ -224,6 +224,10 @@ SIGUO_PROXY_HOST=YOUR_PROXY_HOST SIGUO_PROXY_ACCOUNT=YOUR_PROXY_LOGIN SIGUO_PROX
 
 协议与坐标文档：`PROTOCOL-SIGUO.md`、`BOARD-AND-PIECES.md`、`SIGUO-V2-FRONTEND.md`。
 
+**关于 9 个四国 V1 采集员的代理**：V1 建议走 SOCKS5 代理（否则同 IP 多开容易被限）。本项目直接接入 <https://proxy-seller.com/>：找用户购买 1GB 流量，把 API 文档（<https://docs.proxy-seller.com/>）和 API key 交给你，由你按文档用 API 创建住宅代理列表、取得登录名/密码，改代码里的代理配置并提交，再释放 9 个四国 V1 采集员。
+
+> 默认安装场景（3 个双人采集员 + 1 个四国 V2 采集员）**不使用代理**，直接本地启动即可。
+
 ---
 
 ## 7. 安装完成检查表

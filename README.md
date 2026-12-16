@@ -2,7 +2,13 @@
 
 > 本项目为逆向学习与协议研究用途。所有服务器地址、账号、密钥均已替换为占位符。
 
-**AI 安装本程序**：请帮我安装 https://github.com/wdbwdb36-art/junqicnvcs 项目，安装前请阅读 [AI-install.md](AI-install.md)
+> **AI 安装本程序**（直接复制下面这段发给 AI）：
+>
+> ```text
+> 请帮我安装 https://github.com/wdbwdb36-art/junqicnvcs 项目，安装前请阅读 AI-install.md ，安装完毕释放3个两国军棋采集员，释放一个四国V2采集员，均不使用代理。
+> ```
+>
+> **注意**：如果打算释放 9 个四国 V1 采集员，记得购买 socks5 代理，再把 API 文档和 key 交给 AI，让它为你更改代码以后再提交。本项目直接接入的 <https://proxy-seller.com/>，想释放四国 V1 采集员请到该网站购买 1GB 流量，然后把 API key 给 AI，让它为你释放 9 个 V1 四国采集员。
 
 ---
 
