@@ -6,11 +6,15 @@ import json, os, socket, sqlite3, struct, sys, threading, time, zlib
 _srv = os.environ.get("JQ_SERVER", "JUNQI_SERVER_HOST:8500")
 _h, _, _p = _srv.partition(":")
 SERVER = (_h, int(_p) if _p.isdigit() else 8500)
+FARM_API = os.environ.get("FARM_API", "http://127.0.0.1:8787/api/ingest")
+REMOTE_INGEST = os.environ.get("FARM_API_REMOTE", "http://YOUR_REMOTE_HOST:8787/api/ingest")
+REMOTE_PUSH = ("remote" in sys.argv) or ("--remote" in sys.argv) or (os.environ.get("FARM_REMOTE", "") == "1")
 
 # ---------------- 日志：同时 print 和写数据库 ----------------
 import threading as _th, queue as _q
 _LOG_Q = _q.Queue()
 _CUR_W = [""]
+_TLS = threading.local()
 _LOG_API = os.environ.get("LOG_API", "http://127.0.0.1:8787/api/log")
 
 def _log_worker():
@@ -109,22 +113,41 @@ def is_ours(nm):
     m=re.search(r"(\d{5})", nm or "")
     return bool(m) and m.group(1).startswith("999")
 
-def _save_local(db, p):
-    """写本地库（标准 json.dumps 格式）"""
-    c = sqlite3.connect(db)
-    c.executescript("""CREATE TABLE IF NOT EXISTS matches(
-        id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT,
-        my_nick TEXT, opp_nick TEXT, my_score INT, opp_score INT,
-        my_layout TEXT, opp_layout TEXT, raw TEXT);""")
-    c.execute("INSERT INTO matches(ts,my_nick,opp_nick,my_score,opp_score,my_layout,opp_layout,raw)"
-              " VALUES(?,?,?,?,?,?,?,?)",
-              (p["ts"], p["my_nick"], p["opp_nick"], p["my_score"],
-               p["opp_score"], p["my_layout"], p["opp_layout"], p.get("raw", "")))
-    c.commit(); c.close()
+def _connect_server(host, port):
+    """可选 SOCKS5 代理：FARM_PROXY_HOST/PORT/USER/PASS；未设置则直连"""
+    ph = os.environ.get("FARM_PROXY_HOST", "").strip()
+    if not ph:
+        return socket.create_connection((host, port), timeout=10)
+    pe = os.environ.get("FARM_PROXY_PORTS", "").strip()
+    if pe:
+        plist = [x.strip() for x in pe.split(",") if x.strip()]
+        idx = getattr(_TLS, "worker", 0)
+        pp = int(plist[idx % len(plist)])
+    else:
+        pp = int(os.environ.get("FARM_PROXY_PORT", "1080") or 1080)
+    pu = os.environ.get("FARM_PROXY_USER", "")
+    pw = os.environ.get("FARM_PROXY_PASS", "")
+    s = socket.create_connection((ph, pp), timeout=15)
+    s.settimeout(15)
+    s.sendall(b"\x05\x01\x02")
+    g = s.recv(2)
+    if len(g) < 2 or g[0] != 5:
+        raise ConnectionError("socks greeting %r" % g)
+    if g[1] == 2:
+        u = pu.encode(); p = pw.encode()
+        s.sendall(b"\x01" + bytes([len(u)]) + u + bytes([len(p)]) + p)
+        ar = s.recv(2)
+        if ar != b"\x01\x00":
+            raise ConnectionError("socks auth %r" % ar)
+    s.sendall(b"\x05\x01\x00\x01" + socket.inet_aton(host) + struct.pack(">H", port))
+    r = s.recv(10)
+    if len(r) < 2 or r[1] != 0:
+        raise ConnectionError("socks connect %r" % r)
+    return s
 
 def play(nick, db="farm.db", wait_match=120, pre_layout=8, verbose=True):
     _CUR_W[0] = nick
-    s=socket.create_connection(SERVER,timeout=10); s.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
+    s=_connect_server(*SERVER); s.settimeout(10); s.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
     s.sendall(pack(0x0001, bytes([0x9E,0x00,0x01])))
     r=rf(s,5.0)
     if not r or r[0]!=0x0102: s.close(); return None
@@ -492,18 +515,44 @@ def _save(nick,res,db,verbose):
         opp_lay = d["layouts"][1] if mine else d["layouts"][0]   # 布局1=n1, 布局2=n2
     if opp_lay is not None and list(opp_lay) == SIGN:
         if verbose: plog(f"[跳过] 对手使用了采集手签名布局"); return
-    c=sqlite3.connect(db)
-    c.executescript("""CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY AUTOINCREMENT,ts TEXT,
-        my_nick TEXT,opp_nick TEXT,my_score INT,opp_score INT,my_layout TEXT,opp_layout TEXT,raw TEXT);""")
     opp = oppn
     lays=d["layouts"]
-    c.execute("INSERT INTO matches(ts,my_nick,opp_nick,my_score,opp_score,my_layout,opp_layout,raw) VALUES(?,?,?,?,?,?,?,?)",
-              (time.strftime("%Y-%m-%d %H:%M:%S"), nick, opp,
-               d["s1"] if mine else d["s2"], d["s2"] if mine else d["s1"],
-               json.dumps(lays[0]) if len(lays)>0 else None,
-               json.dumps(lays[1]) if len(lays)>1 else None, d["raw"]))
-    c.commit(); c.close()
-    if verbose: plog(f"[入库] {nick} vs {opp} 布局段={len(lays)}")
+    payload = {
+        "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "my_nick": nick,
+        "opp_nick": opp,
+        "my_score": d["s1"] if mine else d["s2"],
+        "opp_score": d["s2"] if mine else d["s1"],
+        "my_layout":  json.dumps(lays[1] if not mine else lays[0]) if len(lays)>1 else None,
+        "opp_layout": json.dumps(lays[0] if not mine else lays[1]) if len(lays)>1 else None,
+        "raw": d["raw"],
+    }
+    # 默认只推本地；带 remote 参数时本地 + 服务器双推送
+    import urllib.request as _ur
+    def _push(url, tag):
+        try:
+            req = _ur.Request(url, data=json.dumps(payload).encode(),
+                              headers={"Content-Type":"application/json"})
+            with _ur.urlopen(req, timeout=8) as resp:
+                _ = resp.read()
+            if verbose: plog(f"[入库·{tag}] {nick} vs {opp}")
+            return True
+        except Exception as e:
+            plog(f"[入库·{tag}失败] {type(e).__name__}")
+            return False
+
+    ok_local = _push(FARM_API, "本地")
+    if REMOTE_PUSH:
+        _push(REMOTE_INGEST, "服务器")
+    if not ok_local:
+        c=sqlite3.connect(db)
+        c.executescript("""CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY AUTOINCREMENT,ts TEXT,
+            my_nick TEXT,opp_nick TEXT,my_score INT,opp_score INT,my_layout TEXT,opp_layout TEXT,raw TEXT);""")
+        c.execute("INSERT INTO matches(ts,my_nick,opp_nick,my_score,opp_score,my_layout,opp_layout,raw) VALUES(?,?,?,?,?,?,?,?)",
+                  (payload["ts"], payload["my_nick"], payload["opp_nick"],
+                   payload["my_score"], payload["opp_score"],
+                   payload["my_layout"], payload["opp_layout"], payload["raw"]))
+        c.commit(); c.close()
 
 if __name__=="__main__":
     import argparse
@@ -514,13 +563,15 @@ if __name__=="__main__":
     ap.add_argument("--pre", type=float, default=15)
     ap.add_argument("--rounds", type=int, default=1, help="每个采集员跑几局")
     ap.add_argument("--serial", action="store_true", help="串行执行（不并发）")
-    a=ap.parse_args()
+    ap.add_argument("--remote", action="store_true", help="同时把采集数据推送到服务器（默认只推本地）")
+    a=ap.parse_args([x for x in sys.argv[1:] if x != "remote"])
     if a.n==1:
-        play(a.nick or os.environ.get("FARM_NICK","COLLECTOR_1"), a.db, pre_layout=a.pre)
+        play(a.nick or os.environ.get("FARM_NICK","玩家 99901"), a.db, pre_layout=a.pre)
     else:
         res=[]; lk=threading.Lock()
         def w(i):
-            nm="玩家 %05d"%(99900+i)
+            _TLS.worker = i
+            nm="玩家 %05d"%(99901+i)
             ok_cnt=0
             for rd in range(a.rounds):
                 r=None
@@ -542,13 +593,13 @@ if __name__=="__main__":
             with lk: res.append((nm,f"{ok_cnt}/{a.rounds}"))
         if a.serial:
             for i in range(a.n):
-                plog(f"⏳ 串行 {i+1}/{a.n} 玩家 {99900+i}", flush=True)
+                plog(f"⏳ 串行 {i+1}/{a.n} 玩家 {99901+i}", flush=True)
                 w(i)
                 time.sleep(float(os.environ.get("STAGGER","20")))
         else:
             ts=[]
             for i in range(a.n):
                 t=threading.Thread(target=w,args=(i,),daemon=True); t.start(); ts.append(t)
-                plog(f"⏳ 释放 玩家 {99900+i}", flush=True); time.sleep(float(os.environ.get("STAGGER","10")))
+                plog(f"⏳ 释放 玩家 {99901+i}", flush=True); time.sleep(float(os.environ.get("STAGGER","10")))
             for t in ts: t.join()
         plog("=== 汇总", res)

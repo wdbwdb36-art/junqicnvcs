@@ -37,6 +37,8 @@ DEVICE_HEX = os.environ.get("SIGUO_DEVICE", "YOUR_DEVICE_HEX").encode()  # 登�
 LAYOUT = [3, 7, 6, 5, 8, 10, 0, 9, 0, 1, 2, 10, 0, 9, 5, 4, 0, 6, 0, 7,
           8, 3, 4, 9, 11, 11, 12, 11, 8, 7]
 API_INGEST = "http://127.0.0.1:8787/api/siguo/ingest"
+API_INGEST_REMOTE = os.environ.get("SIGUO_INGEST_REMOTE", "http://YOUR_REMOTE_HOST:8787/api/siguo/ingest")
+REMOTE_PUSH = ("remote" in sys.argv) or ("--remote" in sys.argv) or (os.environ.get("SIGUO_REMOTE", "") == "1")
 LOG_API = os.environ.get("SIGUO_LOG_API", "http://127.0.0.1:8787/api/siguo/log")
 _LOG_Q = _q.Queue()
 QUEUE_LOCK_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -520,13 +522,20 @@ class SiguoClient:
             "raw": "siguo_farm",
         }
         body = json.dumps(payload).encode()
-        try:
-            req = urllib.request.Request(API_INGEST, data=body,
-                                         headers={"Content-Type": "application/json"})
-            resp = urllib.request.urlopen(req, timeout=5).read().decode()
-            self.log("入库: %s" % resp[:200])
-        except Exception as e:
-            self.log("入库失败: %s" % e)
+        def _push(url, tag):
+            try:
+                req = urllib.request.Request(url, data=body,
+                                             headers={"Content-Type": "application/json"})
+                resp = urllib.request.urlopen(req, timeout=5).read().decode()
+                self.log("入库(%s): %s" % (tag, resp[:200]))
+                return True
+            except Exception as e:
+                self.log("入库(%s)失败: %s" % (tag, e))
+                return False
+        ok_local = _push(API_INGEST, "本地")
+        if REMOTE_PUSH:
+            _push(API_INGEST_REMOTE, "服务器")
+        if not ok_local:
             # 落盘备份
             with open(os.path.join(os.path.dirname(os.path.dirname(
                     os.path.abspath(__file__))), "data", "siguo_pending.jsonl"), "a") as f:

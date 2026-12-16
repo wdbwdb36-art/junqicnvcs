@@ -188,20 +188,45 @@ STAGGER=12 python3 -u src/farm_v2.py \
 
 ## 四国军棋（2026-12-16 新增）
 
-在双人军棋之外新增了四国军棋（2v2）的协议研究、采集器与前端。服务器地址、账号、密码、代理凭据已全部替换为占位符（`YOUR_*`）。
+在双人军棋之外新增了四国军棋（2v2）的协议研究、采集器与前端。所有服务器地址、账号、密码、代理凭据、设备指纹已替换为占位符（`YOUR_*`）。
+
+### 文件
 
 | 文件 | 说明 |
 |---|---|
-| `src/siguo_farm.py` | 四国 V1 采集器（游客登录、队列缓存锁 flock、代理轮换、设备指纹随机）|
+| `src/siguo_farm.py` | 四国 V1 采集器（游客登录、flock 队列缓存锁、代理轮换、随机设备指纹、24h IP 避用）|
 | `src/siguo_farm_v2.py` | 四国 V2 采集器（44401~44409，暂不更新）|
-| `src/siguo_parse.py` | 四国协议解析（0x0116 终局布局、0x010A 座位、0x0110 明牌等）|
+| `src/siguo_parse.py` | 四国协议解析（0x0116 终局布局、0x010A 座位、0x0110 明牌、0x0112 提示等）|
 | `src/siguo_login.py` / `src/siguo_sessions.py` | 登录验证 / 会话样本抽取 |
-| `src/jq_view.py` | 查询与日志服务；`/siguo`（新前端）= `/siguov2` |
-| `PROTOCOL-SIGUO.md` | 四国协议（握手、8 字节密钥流、登录 sign、终局 0x0116 布局）|
-| `SIGUO-LOGIN-DIFFICULTY.md` | 四国登录难点分析 |
-| `SIGUO-LOGIN-SOLUTION.md` | 四国登录解法 |
-| `BOARD-AND-PIECES.md` | 棋盘与棋子坐标（包含四国 17×17 十字棋盘）|
-| `SIGUO-V2-FRONTEND.md` | 四国新前端逻辑（开黑队友导入、多局标签、方向映射）|
+| `src/jq_view.py` | 查询与日志服务；`/siguo`（新前端）与 `/siguov2` 相同 |
+| `PROTOCOL-SIGUO.md` | 四国协议（握手、8 字节密钥流、登录 sign、终局 0x0116 布局解码）|
+| `SIGUO-LOGIN-DIFFICULTY.md` / `SIGUO-LOGIN-SOLUTION.md` | 登录难点分析 / 解法 |
+| `BOARD-AND-PIECES.md` | 棋盘与棋子坐标（含四国 17×17 十字棋盘）|
+| `SIGUO-V2-FRONTEND.md` | 四国新前端业务逻辑 |
 
-运行前配置占位符：`HOST`、`ACCOUNT`/`PASSWORD`、`SIGUO_PROXY_HOST/ACCOUNT/PASS` 等。
-前端页面：`/siguo` 列表 → `/siguo?name=NNNNN` 预览；`/siguo/logs` 采集日志。
+### 四国前端
+
+- `/siguo`（或 `/siguov2`）→ 已采集玩家列表；点进 `/siguo?name=NNNNN`
+- 预览页：最近一局 / 最近第二局 / 最近第三局 / 最常用 标签切换；敌人的开黑队友一键导入或 5 位数字手动输入；「我们的队友」单独导入到棋盘对面
+- 方向映射、导入规则、渲染颜色见 `SIGUO-V2-FRONTEND.md`
+
+### 采集器：代理与入库开关
+
+- 四国 V1/V2 支持 SOCKS5 住宅代理：`SIGUO_PROXY_HOST / SIGUO_PROXY_ACCOUNT / SIGUO_PROXY_PASS`；每次登录随机生成设备指纹；flock 队列缓存保证同一时刻只有一个采集员在队列（收到 0x0109 释放）；非 0–8 点队列占用超 3 分钟 → 全体轮换 IP/指纹；用过的出口 IP 24h 内不复用
+- 双人 `src/farm_v2.py` 也支持 SOCKS5：`FARM_PROXY_HOST / FARM_PROXY_PORT / FARM_PROXY_PORTS / FARM_PROXY_USER / FARM_PROXY_PASS`（`FARM_PROXY_PORTS="p1,p2,p3"` 按线程分配端口）
+- 入库默认走**本地** `http://127.0.0.1:8787`（双人 `/api/ingest`、四国 `/api/siguo/ingest`）；启动参数加 `remote`（或 `--remote`，或环境变量 `FARM_REMOTE=1` / `SIGUO_REMOTE=1`）则**本地 + 远程服务器双推**（占位符 `YOUR_REMOTE_HOST:8787`）
+
+### 启动示例
+
+```bash
+# 四国 V1（走代理，默认只推本地；末尾加 remote 则双推）
+SIGUO_PROXY_HOST=YOUR_PROXY_HOST SIGUO_PROXY_ACCOUNT=YOUR_PROXY_LOGIN SIGUO_PROXY_PASS=YOUR_PROXY_PASS \
+  SIGUO_NICK="棋手 88801" python3 src/siguo_farm.py --guest remote
+
+# 双人 3 个（代理 + 本地单推）
+FARM_API=http://127.0.0.1:8787/api/ingest FARM_PROXY_HOST=YOUR_PROXY_HOST \
+  FARM_PROXY_PORTS="10250,10251,10252" FARM_PROXY_USER=YOUR_PROXY_LOGIN FARM_PROXY_PASS=YOUR_PROXY_PASS \
+  python3 -u src/farm_v2.py --n 3 --pre 20 --rounds 999999 --db data/farm.db
+```
+
+运行前把 `HOST`、`ACCOUNT` / `PASSWORD`、`SIGUO_PROXY_*`、`FARM_PROXY_*`、`YOUR_REMOTE_HOST` 等占位符替换为实际值。
