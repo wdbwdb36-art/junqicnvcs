@@ -183,3 +183,25 @@ STAGGER=12 python3 -u src/farm_v2.py \
 ## 免责声明
 
 本项目仅用于协议分析与学习。请勿用于任何违反服务条款的用途。使用者需自行承担所有责任。
+
+---
+
+## 四国军棋（2026-12-16 新增）
+
+在双人军棋之外新增了四国军棋（2v2）的协议研究、采集器与前端。服务器地址、账号、密码、代理凭据已全部替换为占位符（`YOUR_*`）。
+
+| 文件 | 说明 |
+|---|---|
+| `src/siguo_farm.py` | 四国 V1 采集器（游客登录、队列缓存锁 flock、代理轮换、设备指纹随机）|
+| `src/siguo_farm_v2.py` | 四国 V2 采集器（44401~44409，暂不更新）|
+| `src/siguo_parse.py` | 四国协议解析（0x0116 终局布局、0x010A 座位、0x0110 明牌等）|
+| `src/siguo_login.py` / `src/siguo_sessions.py` | 登录验证 / 会话样本抽取 |
+| `src/jq_view.py` | 查询与日志服务；`/siguo`（新前端）= `/siguov2` |
+| `PROTOCOL-SIGUO.md` | 四国协议（握手、8 字节密钥流、登录 sign、终局 0x0116 布局）|
+| `SIGUO-LOGIN-DIFFICULTY.md` | 四国登录难点分析 |
+| `SIGUO-LOGIN-SOLUTION.md` | 四国登录解法 |
+| `BOARD-AND-PIECES.md` | 棋盘与棋子坐标（包含四国 17×17 十字棋盘）|
+| `SIGUO-V2-FRONTEND.md` | 四国新前端逻辑（开黑队友导入、多局标签、方向映射）|
+
+运行前配置占位符：`HOST`、`ACCOUNT`/`PASSWORD`、`SIGUO_PROXY_HOST/ACCOUNT/PASS` 等。
+前端页面：`/siguo` 列表 → `/siguo?name=NNNNN` 预览；`/siguo/logs` 采集日志。
