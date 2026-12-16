@@ -390,7 +390,10 @@ function gen(){
     h+='<div class="bc hd">'+y+'</div>';
     for(let x=0;x<17;x++){
       const key=x+','+y; const pc=pieces[key];
+      const inBottom=(y>=11&&y<=16&&x>=6&&x<=10);
       if(CENTER.has(key)){ h+='<div class="bc center">宫</div>'; }
+      else if(key==='8,13'){ h+='<div class="bc center">我</div>'; }
+      else if(inBottom){ h+='<div class="bc void"></div>'; }
       else if(pc){ const strong=(pc.n==='炸弹')?' bomb':((pc.n==='司令'||pc.n==='军长')?' boss':(pc.n==='师长'?' shi':'')); h+='<div class="bc '+pc.cls+strong+'">'+pc.n+'</div>'; }
       else if(exists(x,y)&&zone.has(key)){ h+='<div class="bc" style="background:#2d333b"></div>'; }
       else if(exists(x,y)&&izone.has(key)){ h+='<div class="bc" style="background:#2d333b"></div>'; }
