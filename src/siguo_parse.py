@@ -89,6 +89,8 @@ def parse_0116(data):
 
     m3 = [[(s3cols[c][r] - 48 if s3cols[c][r] else 0) for c in range(5)] for r in range(6)]
     seat3 = [v for row in m3 for v in row][::-1]
+    # 实测 seat3 的转置+rot180 得到的是"镜像"（hflip）版本，再 hflip 一次才是标准方向（与出征同向）
+    seat3 = [v for r in range(6) for v in reversed(seat3[r*5:(r+1)*5])]
 
     out = {0: seat0, 1: seat1, 2: seat2, 3: seat3}
     return out
