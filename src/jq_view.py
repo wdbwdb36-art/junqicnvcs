@@ -256,8 +256,7 @@ button{cursor:pointer;background:#238636;border-color:#238636;margin-left:6px}
   <div class="title" id="tabs">加载中…</div>
   <div id="recent"></div>
   <div style="margin-top:10px">
-    新局是 <select id="color"><option>橙色方</option><option>紫色方</option><option>绿色方</option><option>蓝色方</option></select>
-    位于我的 <select id="dir"><option value="left">左边</option><option value="right">右边</option><option value="top">对面</option></select>
+    该对手位于我的 <select id="dir"><option value="left">左边</option><option value="right">右边</option><option value="top">对面</option></select>
     <button onclick="gen()">生成</button>
   </div>
 </div>
@@ -267,7 +266,6 @@ button{cursor:pointer;background:#238636;border-color:#238636;margin-left:6px}
 </div>
 <script>
 const NAMES={0:'',1:'司令',2:'军长',3:'师长',4:'旅长',5:'团长',6:'营长',7:'连长',8:'排长',9:'工兵',10:'炸弹',11:'地雷',12:'军旗'};
-const COLORS={'橙色方':'#3a2a12','紫色方':'#2a1a3a','绿色方':'#1a3a22','蓝色方':'#1a2a3a'};
 let NAME='', CANDS=[], CUR=0, MATES=[], IMP_ENEMY=null, IMP_OUR=null;
 
 function mini(lay){
@@ -346,8 +344,8 @@ function zoneMap(dir){
   for(let i=0;i<30;i++){
     const r=Math.floor(i/5), c=i%5; let x,y;
     if(dir==='bottom'){ x=6+c; y=11+r; }
-    else if(dir==='left'){ x=5-r; y=10-c; }
-    else if(dir==='right'){ x=11+r; y=6+c; }
+    else if(dir==='left'){ x=5-r; y=6+c; }
+    else if(dir==='right'){ x=11+r; y=10-c; }
     else { x=10-c; y=5-r; }
     out.push([x,y]);
   }
@@ -364,7 +362,6 @@ function exists(x,y){
 function gen(){
   if(!CANDS.length){ alert('没有可用的布局'); return; }
   const dir=document.getElementById('dir').value;
-  const color=document.getElementById('color').value;
   if(dir==='top' && IMP_ENEMY){ alert('队友作为目标时不支持导入开黑队友，因为开黑队友就是你自己'); return; }
   const cells=zoneMap(dir);
   const zone=new Set(cells.map(a=>a[0]+','+a[1]));
@@ -392,7 +389,7 @@ function gen(){
       const key=x+','+y; const pc=pieces[key];
       if(CENTER.has(key)){ h+='<div class="bc center">宫</div>'; }
       else if(pc){ h+='<div class="bc '+pc.cls+'">'+pc.n+'</div>'; }
-      else if(exists(x,y)&&zone.has(key)){ h+='<div class="bc" style="background:'+COLORS[color]+'"></div>'; }
+      else if(exists(x,y)&&zone.has(key)){ h+='<div class="bc" style="background:#2d333b"></div>'; }
       else if(exists(x,y)&&izone.has(key)){ h+='<div class="bc" style="background:#2d333b"></div>'; }
       else if(exists(x,y)&&ozone.has(key)){ h+='<div class="bc" style="background:#2d333b"></div>'; }
       else if(exists(x,y)){ h+='<div class="bc"></div>'; }
@@ -401,7 +398,7 @@ function gen(){
   }
   document.getElementById('board').innerHTML=h;
   const dl={left:'左边',right:'右边',top:'对面'}[dir];
-  let t=NAME+' · 新局='+color+' · 位于我的'+dl;
+  let t=NAME+' · 位于我的'+dl;
   if(IMP_ENEMY && od) t+=' · 敌人开黑队友 '+IMP_ENEMY.name+' 导入到'+(od==='left'?'左边':'右边');
   if(IMP_OUR && dir!=='top') t+=' · 我们的队友 '+IMP_OUR.name+' 导入到对面';
   document.getElementById('otitle').textContent=t;
@@ -711,6 +708,7 @@ def farm_stop():
 class H(BaseHTTPRequestHandler):
     def _send(self,code,body,ct="application/json"):
         self.send_response(code); self.send_header("Content-Type",ct+"; charset=utf-8")
+        self.send_header("Cache-Control","no-store")
         self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_POST(self):
         import json as _json
