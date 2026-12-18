@@ -348,7 +348,7 @@ function zoneMap(dir){
     const r=Math.floor(i/5), c=i%5; let x,y;
     if(dir==='bottom'){ x=6+c; y=11+r; }
     else if(dir==='left'){ x=5-r; y=6+c; }
-    else if(dir==='right'){ x=11+r; y=10-c; }
+    else if(dir==='right'){ x=11+r; y=6+c; }
     else { x=10-c; y=5-r; }
     out.push([x,y]);
   }
