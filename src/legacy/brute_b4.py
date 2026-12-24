@@ -17,7 +17,7 @@ def attempt(x,acct=ACCT):
     CMD=raw^0x1000
     KEY=pl[3:5]+bytes([(CMD&0xff)^0x02,((CMD>>8)&0xff)^0x10])
     hdr=os.urandom(1)+b'\x2f'+os.urandom(1)+bytes([0x80+x])
-    body=bytearray(hdr)+acct.encode()+b'\x00'+hashlib.md5(b'123456').hexdigest().encode()+b'\x00'
+    body=bytearray(hdr)+acct.encode()+b'\x00'+hashlib.md5(b'YOUR_PASSWORD').hexdigest().encode()+b'\x00'
     body+=("棋手 "+DEV).encode('gbk')+b'\x00'
     enc=bytes(b^KEY[i%4] for i,b in enumerate(bytes(body)))
     s.sendall(struct.pack("<I",len(enc)+2)+struct.pack("<H",CMD)+enc)
