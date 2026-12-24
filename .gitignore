@@ -5,3 +5,4 @@ logs/
 data/*.db
 data/*.db-*
 .DS_Store
+config.json

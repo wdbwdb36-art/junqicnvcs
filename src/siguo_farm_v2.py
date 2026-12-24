@@ -13,8 +13,11 @@ import os, sys, time, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import siguo_farm as sf      # 只读复用：keystream/sign/make_frame/parse_010a/parse_0116 等
 
+from jq_config import CFG
+_S = CFG.get("siguo", {})
+_P = CFG.get("proxy", {})
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_FILE = os.environ.get("SIGUO_V2_LOG", os.path.join(BASE, "logs", "siguov2.log"))
+LOG_FILE = os.environ.get("SIGUO_V2_LOG", os.path.join(BASE, _S.get("v2_log_file", "logs/siguov2.log")))
 MOVE_CMD = 0x0008
 SURRENDER_CMD = 0x000C   # 实测：0x000F 无反应，0x000C 触发 0x0111 seat event=03（认输出局）
 MOVE_TARGET = 6
@@ -43,22 +46,27 @@ def _log(msg):
 class V2Client(sf.SiguoClient):
     def _select_proxy(self):
         """V2 自己的代理选择：端口段 10100+，session sgv2{idx}k{k}"""
-        ph = os.environ.get("SIGUO_PROXY_HOST", "").strip()
+        ph = os.environ.get("SIGUO_PROXY_HOST", _P.get("host", "")).strip()
         self.proxy_host = ph
         if not ph:
             self.proxy_port = None
             return
-        pw = os.environ.get("SIGUO_PROXY_PASS", "")
-        acct = os.environ.get("SIGUO_PROXY_ACCOUNT", "YOUR_PROXY_LOGIN")
+        pw = os.environ.get("SIGUO_PROXY_PASS", _P.get("password", ""))
+        self.proxy_pass = pw
+        acct = os.environ.get("SIGUO_PROXY_ACCOUNT", _P.get("account", ""))
         try:
             idx = int(self.worker) - 44400
         except Exception:
             idx = 1
         if idx < 1:
             idx = 1
+        base = int(_P.get("v2_port_base", 10100))
+        country = _P.get("country", "_c_US")
+        ttl = _P.get("ttl", "30m")
+        sprefix = _P.get("v2_session_prefix", "sgv2")
         for k in range(0, 60):
-            port = 10100 + ((idx - 1 + k * 9) % 800)
-            login = "%s_c_US_s_sgv2%dk%d_ttl_30m" % (acct, idx, k)
+            port = base + ((idx - 1 + k * 9) % 800)
+            login = "%s%s_s_%s%dk%d_ttl_%s" % (acct, country, sprefix, idx, k, ttl)
             ip = sf._proxy_egress(port, login, pw)
             if not ip:
                 continue

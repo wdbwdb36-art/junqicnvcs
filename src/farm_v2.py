@@ -3,19 +3,18 @@
 """军棋 PC 采集 v2：固定等待 + 高频重发布阵 + 全程心跳"""
 import json, os, socket, sqlite3, struct, sys, threading, time, zlib
 
-_srv = os.environ.get("JQ_SERVER", "JUNQI_SERVER_HOST:8500")
-_h, _, _p = _srv.partition(":")
-SERVER = (_h, int(_p) if _p.isdigit() else 8500)
-FARM_API = os.environ.get("FARM_API", "http://127.0.0.1:8787/api/ingest")
-REMOTE_INGEST = os.environ.get("FARM_API_REMOTE", "http://YOUR_REMOTE_HOST:8787/api/ingest")
-REMOTE_PUSH = ("remote" in sys.argv) or ("--remote" in sys.argv) or (os.environ.get("FARM_REMOTE", "") == "1")
+from jq_config import CFG
+_D = CFG.get("dual", {})
+_P = CFG.get("proxy", {})
+SERVER = (_D.get("host", "YOUR_SERVER_HOST"), int(_D.get("port", 8500)))
+FARM_API = os.environ.get("FARM_API", _D.get("ingest_url", "http://127.0.0.1:8787/api/ingest"))
 
 # ---------------- 日志：同时 print 和写数据库 ----------------
 import threading as _th, queue as _q
 _LOG_Q = _q.Queue()
 _CUR_W = [""]
 _TLS = threading.local()
-_LOG_API = os.environ.get("LOG_API", "http://127.0.0.1:8787/api/log")
+_LOG_API = os.environ.get("LOG_API", _D.get("log_url", "http://127.0.0.1:8787/api/log"))
 
 def _log_worker():
     import urllib.request, json as _j
@@ -115,10 +114,10 @@ def is_ours(nm):
 
 def _connect_server(host, port):
     """可选 SOCKS5 代理：FARM_PROXY_HOST/PORT/USER/PASS；未设置则直连"""
-    ph = os.environ.get("FARM_PROXY_HOST", "").strip()
+    ph = os.environ.get("FARM_PROXY_HOST", _P.get("host", "")).strip()
     if not ph:
         return socket.create_connection((host, port), timeout=10)
-    pe = os.environ.get("FARM_PROXY_PORTS", "").strip()
+    pe = os.environ.get("FARM_PROXY_PORTS", ",".join(str(x) for x in _P.get("dual_ports", []))).strip()
     if pe:
         plist = [x.strip() for x in pe.split(",") if x.strip()]
         idx = getattr(_TLS, "worker", 0)
@@ -126,7 +125,10 @@ def _connect_server(host, port):
     else:
         pp = int(os.environ.get("FARM_PROXY_PORT", "1080") or 1080)
     pu = os.environ.get("FARM_PROXY_USER", "")
-    pw = os.environ.get("FARM_PROXY_PASS", "")
+    if not pu:
+        pu = "%s%s_s_%s_ttl_%s" % (_P.get("account", ""), _P.get("country", "_c_US"),
+                                   _P.get("dual_session_prefix", "sfd"), _P.get("ttl", "30m"))
+    pw = os.environ.get("FARM_PROXY_PASS", _P.get("password", ""))
     s = socket.create_connection((ph, pp), timeout=15)
     s.settimeout(15)
     s.sendall(b"\x05\x01\x02")
@@ -527,7 +529,7 @@ def _save(nick,res,db,verbose):
         "opp_layout": json.dumps(lays[0] if not mine else lays[1]) if len(lays)>1 else None,
         "raw": d["raw"],
     }
-    # 默认只推本地；带 remote 参数时本地 + 服务器双推送
+    # 只推本地（同步到本地 jq_view 的 /api/ingest）
     import urllib.request as _ur
     def _push(url, tag):
         try:
@@ -542,8 +544,6 @@ def _save(nick,res,db,verbose):
             return False
 
     ok_local = _push(FARM_API, "本地")
-    if REMOTE_PUSH:
-        _push(REMOTE_INGEST, "服务器")
     if not ok_local:
         c=sqlite3.connect(db)
         c.executescript("""CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY AUTOINCREMENT,ts TEXT,
@@ -560,11 +560,10 @@ if __name__=="__main__":
     ap.add_argument("--n", type=int, default=1)
     ap.add_argument("--nick", default=None)
     ap.add_argument("--db", default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),"data","farm.db"))
-    ap.add_argument("--pre", type=float, default=15)
+    ap.add_argument("--pre", type=float, default=float(_D.get("pre", 15)))
     ap.add_argument("--rounds", type=int, default=1, help="每个采集员跑几局")
     ap.add_argument("--serial", action="store_true", help="串行执行（不并发）")
-    ap.add_argument("--remote", action="store_true", help="同时把采集数据推送到服务器（默认只推本地）")
-    a=ap.parse_args([x for x in sys.argv[1:] if x != "remote"])
+    a=ap.parse_args()
     if a.n==1:
         play(a.nick or os.environ.get("FARM_NICK","玩家 99901"), a.db, pre_layout=a.pre)
     else:
@@ -595,11 +594,11 @@ if __name__=="__main__":
             for i in range(a.n):
                 plog(f"⏳ 串行 {i+1}/{a.n} 玩家 {99901+i}", flush=True)
                 w(i)
-                time.sleep(float(os.environ.get("STAGGER","20")))
+                time.sleep(float(os.environ.get("STAGGER", str(_D.get("stagger",20)))))
         else:
             ts=[]
             for i in range(a.n):
                 t=threading.Thread(target=w,args=(i,),daemon=True); t.start(); ts.append(t)
-                plog(f"⏳ 释放 玩家 {99901+i}", flush=True); time.sleep(float(os.environ.get("STAGGER","10")))
+                plog(f"⏳ 释放 玩家 {99901+i}", flush=True); time.sleep(float(os.environ.get("STAGGER", str(_D.get("stagger",10)))))
             for t in ts: t.join()
         plog("=== 汇总", res)

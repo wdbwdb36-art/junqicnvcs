@@ -5,7 +5,13 @@
 import json, os, sqlite3, time, urllib.parse, re, threading, glob
 from urllib.parse import urlparse  # noqa
 from http.server import HTTPServer, ThreadingHTTPServer, BaseHTTPRequestHandler
-DB=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),"data","farm.db")
+try:
+    from jq_config import CFG as _CFG
+    _V = _CFG.get("view", {})
+except Exception:
+    _V = {}
+_DB_REL = _V.get("db") or "data/farm.db"
+DB = _DB_REL if os.path.isabs(_DB_REL) else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), _DB_REL)
 NAMES={0:'空',1:'司令',2:'军长',3:'师长',4:'旅长',5:'团长',6:'营长',7:'连长',8:'排长',9:'工兵',10:'炸弹',11:'地雷',12:'军旗'}
 _SIGUO_RESERVED_RE = re.compile(r'8880[1-9]')
 def _siguo_reserved(nick):
@@ -1088,8 +1094,8 @@ class H(BaseHTTPRequestHandler):
         self._send(404,b'{}')
     def log_message(self,*a): pass
 if __name__=="__main__":
-    HOST = os.environ.get("VIEW_HOST","127.0.0.1")
-    PORT = int(os.environ.get("VIEW_PORT","8787"))
+    HOST = os.environ.get("VIEW_HOST", _V.get("host","127.0.0.1"))
+    PORT = int(os.environ.get("VIEW_PORT", str(_V.get("port",8787))))
     try:
         _c = sqlite3.connect(DB); ensure_siguo_tables(_c); _c.commit(); _c.close()
     except Exception as e:

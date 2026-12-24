@@ -1,0 +1,44 @@
+{
+  "_说明": "复制为 config.json 后填入你的真实值；config.json 不要提交到仓库",
+  "siguo": {
+    "host": "YOUR_SIGUO_HOST",
+    "port": 8635,
+    "account": "YOUR_ACCOUNT",
+    "password": "YOUR_PASSWORD",
+    "default_nick": "棋手 83259",
+    "device_hex": "YOUR_DEVICE_HEX",
+    "ingest_url": "http://127.0.0.1:8787/api/siguo/ingest",
+    "log_url": "http://127.0.0.1:8787/api/siguo/log",
+    "log_file": "logs/siguo_farm.log",
+    "heartbeat_interval": 10.0,
+    "rotate_lock_seconds": 180,
+    "rotate_quiet_hours": 8,
+    "v2_log_file": "logs/siguov2.log"
+  },
+  "dual": {
+    "host": "YOUR_SERVER_HOST",
+    "port": 8500,
+    "ingest_url": "http://127.0.0.1:8787/api/ingest",
+    "log_url": "http://127.0.0.1:8787/api/log",
+    "stagger": 10,
+    "pre": 20
+  },
+  "proxy": {
+    "host": "YOUR_PROXY_HOST",
+    "account": "YOUR_PROXY_LOGIN",
+    "password": "YOUR_PROXY_PASS",
+    "country": "_c_US",
+    "ttl": "30m",
+    "siguo_port_base": 10000,
+    "siguo_session_prefix": "sgu",
+    "v2_port_base": 10100,
+    "v2_session_prefix": "sgv2",
+    "dual_ports": [10250, 10251, 10252],
+    "dual_session_prefix": "sfd"
+  },
+  "view": {
+    "host": "127.0.0.1",
+    "port": 8787,
+    "db": "data/farm.db"
+  }
+}

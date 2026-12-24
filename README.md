@@ -1,6 +1,8 @@
-# 军棋协议研究与网页版（v2 · 脱敏版）
+# 军棋协议研究与网页版（v2.1 · 脱敏版）
 
 > 本项目为逆向学习与协议研究用途。所有服务器地址、账号、密钥均已替换为占位符。
+>
+> **v2.1 更新**：配置抽出到 `config.json`（示例 `config.example.json`）；采集器移除“同步服务器”逻辑，只推本地；双人采集器支持 SOCKS5 代理；仓库附带数据库快照 `data/farm.db.gz`。
 
 > **AI 安装本程序**（直接复制下面这段发给 AI）：
 >
@@ -92,24 +94,46 @@ v2/
 ├── README.md            本文件
 ├── service.md           部署说明（含占位符）
 ├── deploy.sh            一键部署脚本
-├── game/                ★ 网页版游戏（代理真实服务器）
+├── config.example.json  ★ 配置样例（复制为 config.json 再填真实值；config.json 不提交）
+├── game/                ★ 网页版游戏（代理真实服务器，固定布局、不可手动布阵）
 │   ├── proto.py         协议层
-│   ├── server.py        HTTP 服务
+│   ├── server.py        HTTP 服务（默认 8790）
 │   └── index.html       前端
-├── gameweb/             早期网页版（SSE 版，保留作参考）
+├── gameweb/             早期网页版（SSE 版，带手动布阵编辑器，保留作参考）
 ├── src/
-│   ├── farm_v2.py       采集器
-│   ├── jq_view.py       布局查询服务
-│   ├── mitm_mod.py      MITM 抓包工具
+│   ├── jq_config.py     配置加载器（读根目录 config.json）
+│   ├── farm_v2.py       双人采集器（支持 SOCKS5 代理，只推本地）
+│   ├── jq_view.py       布局查询 + 日志 + 四国新前端（/siguo = /siguov2）
+│   ├── siguo_farm.py    四国 V1 采集器（只挂机，队列锁/轮换/代理）
+│   ├── siguo_farm_v2.py 四国 V2 采集器（主动走子+投降，暂不更新）
+│   ├── siguo_parse.py   四国协议解析
+│   ├── siguo_login.py / siguo_sessions.py 登录验证 / 会话样本
 │   └── legacy/          早期脚本
-└── data/                （空，首次运行自动建库）
+└── data/
+    └── farm.db.gz       ★ 数据库快照（gunzip 后为 data/farm.db）
 ```
 
 ---
 
 ## 快速开始
 
-### 1. 配置目标服务器
+### 1. 配置
+
+把根目录的 `config.example.json` 复制成 `config.json` 并填入真实值（服务器地址、账号、代理等）；`config.json` 含凭据，不要提交到仓库（已在 `.gitignore` 中忽略）。所有脚本都会读它。
+
+也可以保留环境变量覆盖（`VIEW_HOST/VIEW_PORT`、`SIGUO_NICK`、`FARM_API` 等），或设置 `JQ_CONFIG` 指向其他配置文件。
+
+### 1b. 数据库
+
+仓库带 `data/farm.db.gz` 快照：
+
+```bash
+gunzip -c data/farm.db.gz > data/farm.db
+```
+
+（或直接 `gunzip data/farm.db.gz`）。没有快照时首次运行会自动建空库。
+
+### 2. 配置目标服务器（网页版游戏用）
 
 编辑 `game/proto.py`：
 
@@ -123,7 +147,7 @@ SERVER = ("YOUR_SERVER_HOST", 8500)     # ← 改成你的目标
 export JQ_SERVER="YOUR_SERVER_HOST:8500"
 ```
 
-### 2. 启动网页版游戏
+### 3. 启动网页版游戏
 
 ```bash
 cd game
@@ -131,14 +155,14 @@ PORT=8790 python3 server.py
 # 打开 http://127.0.0.1:8790/
 ```
 
-### 3. 启动布局查询服务
+### 4. 启动布局查询服务
 
 ```bash
 VIEW_HOST=0.0.0.0 VIEW_PORT=8787 python3 src/jq_view.py
 # 打开 http://127.0.0.1:8787/?name=XXXXX
 ```
 
-### 4. 启动采集器
+### 5. 启动采集器
 
 ```bash
 STAGGER=12 python3 -u src/farm_v2.py \

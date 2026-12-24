@@ -26,20 +26,22 @@ import queue as _q, threading as _th
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from siguo_parse import parse_0116
 
+from jq_config import CFG
+_S = CFG.get("siguo", {})
+_P = CFG.get("proxy", {})
+
 # ---- 抓包实测常量 ----
-HOST = "YOUR_SIGUO_HOST"
-PORT = 8635
-ACCOUNT = "YOUR_ACCOUNT"
-PASSWORD = "YOUR_PASSWORD"
-NICK = os.environ.get("SIGUO_NICK", "棋手 83259")
-DEVICE_HEX = os.environ.get("SIGUO_DEVICE", "YOUR_DEVICE_HEX").encode()  # 登录明文里的 32hex 固定串
+HOST = _S.get("host", "YOUR_SIGUO_HOST")
+PORT = int(_S.get("port", 8635))
+ACCOUNT = _S.get("account", "YOUR_ACCOUNT")
+PASSWORD = _S.get("password", "YOUR_PASSWORD")
+NICK = os.environ.get("SIGUO_NICK", _S.get("default_nick", "棋手 83259"))
+DEVICE_HEX = os.environ.get("SIGUO_DEVICE", _S.get("device_hex", "")).encode()  # 登录明文里的 32hex 固定串
 # 我方出征布局（30 格，行 0=前线）— 取自本次会话上报过的布局
 LAYOUT = [3, 7, 6, 5, 8, 10, 0, 9, 0, 1, 2, 10, 0, 9, 5, 4, 0, 6, 0, 7,
           8, 3, 4, 9, 11, 11, 12, 11, 8, 7]
-API_INGEST = "http://127.0.0.1:8787/api/siguo/ingest"
-API_INGEST_REMOTE = os.environ.get("SIGUO_INGEST_REMOTE", "http://YOUR_REMOTE_HOST:8787/api/siguo/ingest")
-REMOTE_PUSH = ("remote" in sys.argv) or ("--remote" in sys.argv) or (os.environ.get("SIGUO_REMOTE", "") == "1")
-LOG_API = os.environ.get("SIGUO_LOG_API", "http://127.0.0.1:8787/api/siguo/log")
+API_INGEST = os.environ.get("SIGUO_INGEST", _S.get("ingest_url", "http://127.0.0.1:8787/api/siguo/ingest"))
+LOG_API = os.environ.get("SIGUO_LOG_API", _S.get("log_url", "http://127.0.0.1:8787/api/siguo/log"))
 _LOG_Q = _q.Queue()
 QUEUE_LOCK_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                "data", "siguo_queue.lock")
@@ -104,8 +106,8 @@ IP_HISTORY_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(_
                                "data", "siguo_ip_history.json")
 FP_USED_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "data", "siguo_fp_used.json")
-ROTATE_LOCK_SECONDS = 180       # 占用队列缓存超过 3 分钟 → 全体轮转
-ROTATE_QUIET_HOURS = 8          # 本地 0:00–8:00 不触发
+ROTATE_LOCK_SECONDS = int(_S.get("rotate_lock_seconds", 180))   # 占用队列缓存超过 3 分钟 → 全体轮转
+ROTATE_QUIET_HOURS = int(_S.get("rotate_quiet_hours", 8))        # 本地 0:00–8:00 不触发
 
 class RotateNow(Exception):
     pass
@@ -209,7 +211,7 @@ GUEST_LOGIN_CMD = 0x0002
 ZHENGCHU_CMD = 0x0006
 # 心跳帧（裸 4 字节）
 HEARTBEAT = b"\x00\x00\x00\x00"
-HB_INTERVAL = 10.0
+HB_INTERVAL = float(_S.get("heartbeat_interval", 10.0))
 
 NICK_GBK_PREFIX = b"\xc6\xe5\xca\xd6 "     # "棋手 "
 
@@ -326,12 +328,13 @@ class SiguoClient:
     # -- connect / login --
     def _select_proxy(self):
         """挑一个未被 24h 历史占用的代理出口；每次 epoch 换一批"""
-        ph = os.environ.get("SIGUO_PROXY_HOST", "").strip()
+        ph = os.environ.get("SIGUO_PROXY_HOST", _P.get("host", "")).strip()
         self.proxy_host = ph
         if not ph:
             self.proxy_port = None
             return
-        pw = os.environ.get("SIGUO_PROXY_PASS", "")
+        pw = os.environ.get("SIGUO_PROXY_PASS", _P.get("password", ""))
+        self.proxy_pass = pw
         envport = os.environ.get("SIGUO_PROXY_PORT", "").strip()
         envuser = os.environ.get("SIGUO_PROXY_USER", "").strip()
         if envport and envuser:
@@ -339,17 +342,21 @@ class SiguoClient:
             self.exit_ip = _proxy_egress(self.proxy_port, self.proxy_login, pw)
             _ip_record(self.exit_ip)
             return
-        acct = os.environ.get("SIGUO_PROXY_ACCOUNT", "YOUR_PROXY_LOGIN")
+        acct = os.environ.get("SIGUO_PROXY_ACCOUNT", _P.get("account", ""))
         try:
             idx = int(self.worker) - 88800
         except Exception:
             idx = 1
         if idx < 1:
             idx = 1
+        base = int(_P.get("siguo_port_base", 10000))
+        country = _P.get("country", "_c_US")
+        ttl = _P.get("ttl", "30m")
+        sprefix = _P.get("siguo_session_prefix", "sgu")
         for k in range(0, 60):
             off = (self.epoch * 9 + idx - 1 + k * 9) % 1000
-            port = 10000 + off
-            login = "%s_c_US_s_sgu%de%dk%d_ttl_30m" % (acct, idx, self.epoch, k)
+            port = base + off
+            login = "%s%s_s_%s%de%dk%d_ttl_%s" % (acct, country, sprefix, idx, self.epoch, k, ttl)
             ip = _proxy_egress(port, login, pw)
             if not ip:
                 continue
@@ -379,7 +386,7 @@ class SiguoClient:
         self._select_proxy()
         self.sock = _socks5_connect(HOST, PORT, self.proxy_host or None,
                                     self.proxy_port, self.proxy_login or None,
-                                    os.environ.get("SIGUO_PROXY_PASS", ""))
+                                    getattr(self, "proxy_pass", None) or os.environ.get("SIGUO_PROXY_PASS", _P.get("password", "")))
         self.fr = Framer(self.sock)
         self.sock.sendall(b"\x05\x00\x00\x00\x01\x00\x9e\x00\x01")
         cmd, payload = None, None
@@ -522,20 +529,13 @@ class SiguoClient:
             "raw": "siguo_farm",
         }
         body = json.dumps(payload).encode()
-        def _push(url, tag):
-            try:
-                req = urllib.request.Request(url, data=body,
-                                             headers={"Content-Type": "application/json"})
-                resp = urllib.request.urlopen(req, timeout=5).read().decode()
-                self.log("入库(%s): %s" % (tag, resp[:200]))
-                return True
-            except Exception as e:
-                self.log("入库(%s)失败: %s" % (tag, e))
-                return False
-        ok_local = _push(API_INGEST, "本地")
-        if REMOTE_PUSH:
-            _push(API_INGEST_REMOTE, "服务器")
-        if not ok_local:
+        try:
+            req = urllib.request.Request(API_INGEST, data=body,
+                                         headers={"Content-Type": "application/json"})
+            resp = urllib.request.urlopen(req, timeout=5).read().decode()
+            self.log("入库: %s" % resp[:200])
+        except Exception as e:
+            self.log("入库失败: %s" % e)
             # 落盘备份
             with open(os.path.join(os.path.dirname(os.path.dirname(
                     os.path.abspath(__file__))), "data", "siguo_pending.jsonl"), "a") as f:
@@ -611,7 +611,7 @@ def main():
     once = "--once" in sys.argv
     guest = "--guest" in sys.argv
     base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    logf = open(os.environ.get("SIGUO_LOG", os.path.join(base, "logs", "siguo_farm.log")), "a", buffering=1)
+    logf = open(os.environ.get("SIGUO_LOG", os.path.join(base, _S.get("log_file", "logs/siguo_farm.log"))), "a", buffering=1)
 
     def log(msg):
         line = "[%s] [%s] %s" % (time.strftime("%H:%M:%S"), NICK, msg)
